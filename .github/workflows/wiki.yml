@@ -46,8 +46,10 @@ jobs:
           for f in docs/wiki/*.md; do
             name=$(basename "$f")
             [ "$name" = "README.md" ] && continue
-            # Page.md -> Page and Page.md#anchor -> Page#anchor, for relative links only
-            sed -E 's/\]\(([A-Za-z0-9_-]+)\.md(#[^)]*)?\)/](\1\2)/g' "$f" > "wiki/$name"
+            # Page.md -> Page and Page.md#anchor -> Page#anchor, for relative links only.
+            # The wiki shows the page name as a title, so drop the page's own top heading.
+            sed -E 's/\]\(([A-Za-z0-9_-]+)\.md(#[^)]*)?\)/](\1\2)/g' "$f" \
+              | awk 'done || !/^# / { print; next } { done = 1 }' > "wiki/$name"
           done
 
       - name: Push
