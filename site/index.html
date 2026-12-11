@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tinkerdash: open-source OBD-II for Android</title>
+<meta name="description" content="Tinkerdash is a free, open-source OBD-II app for Android: live gauges, full diagnostics, drive logs, performance timing and a dashboard mode. Works with ELM327, OBDLink, Vgate, vLinker and more.">
+<meta name="theme-color" content="#0B0D10">
+<link rel="canonical" href="https://lionblaze55.github.io/tinkerdash/">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Tinkerdash: open-source OBD-II for Android">
+<meta property="og:description" content="Tinkerdash is a free, open-source OBD-II app for Android: live gauges, full diagnostics, drive logs, performance timing and a dashboard mode. Works with ELM327, OBDLink, Vgate, vLinker and more.">
+<meta property="og:url" content="https://lionblaze55.github.io/tinkerdash/">
+<meta property="og:image" content="https://lionblaze55.github.io/tinkerdash/img/20-drive-mode-landscape-kline.webp">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0B0D10}
+a{color:#5AC8FA;text-decoration:none}a:hover{color:#9ADFFC}
+.phone{border-radius:34px;border:7px solid #1C2027;background:#000;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.55)}
+.phone img,.wide img{display:block;width:100%;height:auto}
+.wide{border-radius:22px;border:7px solid #1C2027;background:#000;overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.55)}
+.card{background:#12151A;border:1px solid #1E232B;border-radius:20px;padding:24px}
+.chip{display:inline-block;padding:7px 12px;border-radius:999px;background:#151A21;border:1px solid #232A34;color:#C9D0DA;font-size:14px}
+</style>
+<style>
+html{scroll-behavior:smooth}
+h1,h2,h3{text-wrap:balance}
+@media (max-width:640px){h1{font-size:44px!important}h2{font-size:34px!important}.navlink{display:none}}
+</style>
+</head>
+<body>
+<div style="font-family: Inter, system-ui, sans-serif; color: #ECEEF1; background: #0B0D10; width: 100%">
+
+<!-- nav -->
+<header style="max-width: 1200px; margin: 0 auto; padding: 22px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap">
+  <a href="#top" style="display: flex; align-items: center; gap: 10px; color: #ECEEF1">
+    <svg width="30" height="30" viewBox="0 0 108 108" aria-hidden="true"><path d="M34,70 A24,24 0 1,1 74,70" stroke="#3A4250" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M34,70 A24,24 0 0,1 64,33" stroke="#5AC8FA" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M69,37 A24,24 0 0,1 74,70" stroke="#FF453A" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M54,54 L66,40" stroke="#fff" stroke-width="5" stroke-linecap="round"/></svg>
+    <span style="font-family: 'Space Grotesk', sans-serif; font-weight: 700; font-size: 21px; letter-spacing: -0.3px">Tinkerdash</span>
+  </a>
+  <nav style="display: flex; align-items: center; gap: 22px; flex-wrap: wrap; font-size: 15px">
+    <a class="navlink" href="#features" style="color: #AEB6C2">Features</a>
+    <a class="navlink" href="#diagnostics" style="color: #AEB6C2">Diagnostics</a>
+    <a class="navlink" href="#adapters" style="color: #AEB6C2">Adapters</a>
+    <a class="navlink" href="#open-source" style="color: #AEB6C2">Open source</a>
+    <a href="https://github.com/lionblaze55/tinkerdash" style="color: #AEB6C2">GitHub</a>
+    <a href="https://ko-fi.com/lionblaze55" style="color: #FF8A85">Ko-fi</a>
+    <a href="https://github.com/lionblaze55/tinkerdash/releases/latest/download/tinkerdash.apk" style="padding: 10px 16px; border-radius: 999px; background: #5AC8FA; color: #00131C; font-weight: 600">Download APK</a>
+  </nav>
+</header>
+
+<!-- hero -->
+<section id="top" style="max-width: 1200px; margin: 0 auto; padding: 56px 24px 40px; display: flex; flex-wrap: wrap; gap: 56px; align-items: center">
+  <div style="flex: 1 1 460px; min-width: 0">
+    <div class="chip" style="margin-bottom: 22px">Free &amp; open source · GPL-3.0 · v0.2</div>
+    <h1 style="font-family: 'Space Grotesk', sans-serif; font-size: 64px; line-height: 1.02; letter-spacing: -1.6px; margin: 0 0 22px; font-weight: 700">Everything your car knows. None of the clutter.</h1>
+    <p style="font-size: 19px; line-height: 1.6; color: #AEB6C2; margin: 0 0 32px; max-width: 540px">Tinkerdash is an OBD-II app for Android. Plug in a cheap adapter and get live gauges, trouble codes, drive logs and performance timers, all on screens that are easy to read at a glance. It's compatible with most Bluetooth and Wi-Fi OBD-II adapters, including budget ELM327 clones.</p>
+    <div style="display: flex; gap: 12px; flex-wrap: wrap">
+      <a href="https://github.com/lionblaze55/tinkerdash/releases/latest/download/tinkerdash.apk" style="padding: 15px 24px; border-radius: 14px; background: #5AC8FA; color: #00131C; font-weight: 600; font-size: 16px">Download the APK</a>
+      <a href="https://github.com/lionblaze55/tinkerdash" style="padding: 15px 24px; border-radius: 14px; border: 1px solid #2E343E; color: #ECEEF1; font-weight: 600; font-size: 16px">View the source</a>
+    </div>
+    <div style="display: flex; gap: 28px; flex-wrap: wrap; margin-top: 40px; color: #8A93A3; font-size: 14px">
+      <div><div style="font-family: 'Space Grotesk'; font-size: 26px; color: #ECEEF1; font-weight: 600">6</div>protocol families, from cars to trucks</div>
+      <div><div style="font-family: 'Space Grotesk'; font-size: 26px; color: #ECEEF1; font-weight: 600">3</div>ways to connect: Classic, BLE, Wi-Fi</div>
+      <div><div style="font-family: 'Space Grotesk'; font-size: 26px; color: #ECEEF1; font-weight: 600">0</div>ads, accounts or trackers</div>
+    </div>
+  </div>
+  <div style="flex: 1 1 420px; min-width: 0; display: flex; gap: 20px; justify-content: center; align-items: flex-start">
+    <div class="phone" style="width: 48%; max-width: 260px; margin-top: 48px"><img src="img/03-live.webp" alt="Live data screen listing engine sensors with sparkline graphs"></div>
+    <div class="phone" style="width: 48%; max-width: 260px"><img src="img/01-dashboard.webp" alt="Dashboard with RPM, speed and boost dials"></div>
+  </div>
+</section>
+
+<!-- compatibility strip -->
+<section style="max-width: 1200px; margin: 0 auto; padding: 24px 24px 64px">
+  <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center">
+    <span style="color: #8A93A3; font-size: 14px; margin-right: 6px">Works with</span>
+    <span class="chip">ELM327 v1.5 / v2.1 clones</span><span class="chip">OBDLink (STN)</span><span class="chip">Vgate iCar</span><span class="chip">vLinker</span><span class="chip">Veepeak</span><span class="chip">Konnwei</span><span class="chip">Wi-Fi ELM327</span><span class="chip">ESP32 / Nordic UART bridges</span>
+  </div>
+</section>
+
+<!-- dashboard mode -->
+<section style="background: #07080A; border-top: 1px solid #15181D; border-bottom: 1px solid #15181D">
+  <div style="max-width: 1200px; margin: 0 auto; padding: 88px 24px; display: flex; flex-direction: column; gap: 40px">
+    <div style="max-width: 720px">
+      <div style="color: #5AC8FA; font-weight: 600; font-size: 14px; letter-spacing: 1px; margin-bottom: 12px">DASHBOARD MODE</div>
+      <h2 style="font-family: 'Space Grotesk', sans-serif; font-size: 44px; line-height: 1.1; letter-spacing: -1px; margin: 0 0 16px">Put that old phone to work as a gauge cluster.</h2>
+      <p style="font-size: 18px; line-height: 1.6; color: #AEB6C2; margin: 0">Full-screen dials, bars, numbers and graphs on a black background that looks great on OLED. Swipe between pages, flip it for a windshield HUD, and have it start up by itself when your phone connects to the car's Bluetooth.</p>
+    </div>
+    <div class="wide"><img src="img/20-drive-mode-landscape-kline.webp" loading="lazy" alt="Landscape dashboard mode with dials for RPM, speed and boost and digital readouts"></div>
+    <div style="display: flex; flex-wrap: wrap; gap: 12px">
+      <span class="chip">Editable pages and tiles</span><span class="chip">Warning and alarm colours</span><span class="chip">HUD mirror</span><span class="chip">Keeps the screen awake</span><span class="chip">Spoken alerts</span><span class="chip">Starts with your car</span><span class="chip">Home-screen widget</span>
+    </div>
+  </div>
+</section>
+
+<!-- feature grid -->
+<section id="features" style="max-width: 1200px; margin: 0 auto; padding: 96px 24px 40px">
+  <h2 style="font-family: 'Space Grotesk', sans-serif; font-size: 44px; letter-spacing: -1px; margin: 0 0 12px">All the depth, none of the mess.</h2>
+  <p style="font-size: 18px; color: #AEB6C2; margin: 0 0 40px; max-width: 720px; line-height: 1.6">Everything you'd want from a serious OBD app, plus a few things you might not expect.</p>
+  <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 16px">
+    <div class="card"><h3 style="margin: 0 0 8px; font-size: 18px">Live data &amp; graphs</h3><p style="margin: 0; color: #AEB6C2; line-height: 1.55; font-size: 15px">Every sensor your car reports, each with a graph of the last minute. On CAN cars it grabs up to six values at once, so the gauges stay smooth.</p></div>
+    <div class="card"><h3 style="margin: 0 0 8px; font-size: 18px">Calculated values</h3><p style="margin: 0; color: #AEB6C2; line-height: 1.55; font-size: 15px">Boost, fuel economy, fuel flow, AFR, power, torque and how far you can go on what's left in the tank. No MAF sensor? It works out airflow from manifold pressure.</p></div>
+    <div class="card"><h3 style="margin: 0 0 8px; font-size: 18px">Every drive, recorded</h3><p style="margin: 0; color: #AEB6C2; line-height: 1.55; font-size: 15px">Each drive is saved with its route on a map, coloured by whatever sensor you pick. Scrub through the graphs, play a drive back on the dashboard, or export it to CSV.</p></div>
+    <div class="card"><h3 style="margin: 0 0 8px; font-size: 18px">Performance</h3><p style="margin: 0; color: #AEB6C2; line-height: 1.55; font-size: 15px">0–60, quarter mile with all the usual splits, 60–0 braking, a road dyno that draws power and torque curves, and a G-meter.</p></div>
+    <div class="card"><h3 style="margin: 0 0 8px; font-size: 18px">Custom PIDs</h3><p style="margin: 0; color: #AEB6C2; line-height: 1.55; font-size: 15px">Add manufacturer sensors with your own headers and equations like <span style="font-family: 'JetBrains Mono'; color: #ECEEF1">(A*256+B)/4</span>. Torque-format CSV files import and export too.</p></div>
+    <div class="card"><h3 style="margin: 0 0 8px; font-size: 18px">CAN bus + DBC</h3><p style="margin: 0; color: #AEB6C2; line-height: 1.55; font-size: 15px">Watch the raw traffic, load a DBC file (opendbc is a good start), and put things like wheel speeds or steering angle on a dashboard.</p></div>
+    <div class="card"><h3 style="margin: 0 0 8px; font-size: 18px">Alerts</h3><p style="margin: 0; color: #AEB6C2; line-height: 1.55; font-size: 15px">Set a limit on coolant, voltage, boost or anything else and it'll beep and tell you out loud when you cross it. You get a small banner, not a screen-filling warning.</p></div>
+    <div class="card"><h3 style="margin: 0 0 8px; font-size: 18px">Automation</h3><p style="margin: 0; color: #AEB6C2; line-height: 1.55; font-size: 15px">Starts and stops with your car's Bluetooth. There's also a home-screen widget, live values for Tasker, and JSON upload to your own server.</p></div>
+    <div class="card"><h3 style="margin: 0 0 8px; font-size: 18px">Built-in simulator</h3><p style="margin: 0; color: #AEB6C2; line-height: 1.55; font-size: 15px">A fake adapter that acts like a CAN car, a K-line car or a J1939 truck, so you can try every screen before you buy any hardware.</p></div>
+  </div>
+</section>
+
+<!-- screenshot rail 1 -->
+<section style="max-width: 1200px; margin: 0 auto; padding: 48px 24px 32px">
+  <div style="display: flex; gap: 20px; flex-wrap: wrap; justify-content: center">
+    <figure style="margin: 0; flex: 1 1 220px; max-width: 270px"><div class="phone"><img src="img/16-session.webp" loading="lazy" alt="Drive log with RPM, speed and boost graphed together"></div><figcaption style="color: #8A93A3; font-size: 14px; margin-top: 12px; text-align: center">Drive logs you can scrub through</figcaption></figure>
+    <figure style="margin: 0; flex: 1 1 220px; max-width: 270px"><div class="phone"><img src="img/19-performance-quarter.webp" loading="lazy" alt="Quarter mile timer showing 60 ft, 330 ft, eighth and quarter mile splits"></div><figcaption style="color: #8A93A3; font-size: 14px; margin-top: 12px; text-align: center">Quarter mile with splits and trap speeds</figcaption></figure>
+    <figure style="margin: 0; flex: 1 1 220px; max-width: 270px"><div class="phone"><img src="img/10-can-monitor.webp" loading="lazy" alt="CAN bus monitor decoding wheel speeds from a DBC file"></div><figcaption style="color: #8A93A3; font-size: 14px; margin-top: 12px; text-align: center">CAN monitor with DBC decoding</figcaption></figure>
+    <figure style="margin: 0; flex: 1 1 220px; max-width: 270px"><div class="phone"><img src="img/02-dashboard-light.webp" loading="lazy" alt="Dashboard in the light theme"></div><figcaption style="color: #8A93A3; font-size: 14px; margin-top: 12px; text-align: center">Light and dark themes</figcaption></figure>
+  </div>
+</section>
+
+<!-- diagnostics -->
+<section id="diagnostics" style="max-width: 1200px; margin: 0 auto; padding: 96px 24px; display: flex; flex-wrap: wrap; gap: 56px; align-items: center">
+  <div style="flex: 1 1 420px; min-width: 0">
+    <div style="color: #FFB020; font-weight: 600; font-size: 14px; letter-spacing: 1px; margin-bottom: 12px">DIAGNOSTICS</div>
+    <h2 style="font-family: 'Space Grotesk', sans-serif; font-size: 44px; line-height: 1.1; letter-spacing: -1px; margin: 0 0 18px">Find out why the light is on, not just that it's on.</h2>
+    <div style="display: flex; flex-direction: column; gap: 16px; font-size: 16px; line-height: 1.55; color: #AEB6C2">
+      <p style="margin: 0"><strong style="color: #ECEEF1">More than just the engine.</strong> It scans ABS, airbag, body, transmission and cluster modules over UDS and KWP2000, and you can clear codes one module at a time.</p>
+      <p style="margin: 0"><strong style="color: #ECEEF1">The numbers behind readiness.</strong> Mode 06 test results with their pass limits, including misfire counts for each cylinder, and Mode 05 O2 sensor tests on older cars.</p>
+      <p style="margin: 0"><strong style="color: #ECEEF1">The full picture.</strong> Stored, pending and permanent codes, freeze frame, readiness, VIN, calibration checksums and how often each monitor has run.</p>
+      <p style="margin: 0"><strong style="color: #ECEEF1">Trucks too.</strong> It finds J1939 heavy-duty trucks on its own and shows their live data and fault codes in plain English.</p>
+    </div>
+  </div>
+  <div style="flex: 1 1 460px; min-width: 0; display: flex; gap: 20px; justify-content: center">
+    <div class="phone" style="width: 48%; max-width: 260px"><img src="img/04-diagnose.webp" loading="lazy" alt="Diagnose screen with trouble codes and readiness monitors"></div>
+    <div class="phone" style="width: 48%; max-width: 260px; margin-top: 56px"><img src="img/05-modules-and-tests.webp" loading="lazy" alt="All-module scan listing body, airbag, instrument cluster and ABS codes"></div>
+  </div>
+</section>
+
+<!-- adapters -->
+<section id="adapters" style="background: #07080A; border-top: 1px solid #15181D; border-bottom: 1px solid #15181D">
+  <div style="max-width: 1200px; margin: 0 auto; padding: 96px 24px">
+    <h2 style="font-family: 'Space Grotesk', sans-serif; font-size: 44px; letter-spacing: -1px; margin: 0 0 12px">Works with the adapter you already have.</h2>
+    <p style="font-size: 18px; color: #AEB6C2; margin: 0 0 40px; max-width: 760px; line-height: 1.6">Cheap clones are where most OBD apps fall apart. Tinkerdash works around their quirks and only uses the faster tricks when your adapter and car can keep up.</p>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px">
+      <div class="card"><h3 style="margin: 0 0 10px; font-size: 18px">Bluetooth Classic</h3><p style="margin: 0; color: #AEB6C2; line-height: 1.55; font-size: 15px">If a clone won't take a normal connection, Tinkerdash tries the two fallbacks that cheap adapters usually need.</p></div>
+      <div class="card"><h3 style="margin: 0 0 10px; font-size: 18px">Bluetooth LE</h3><p style="margin: 0; color: #AEB6C2; line-height: 1.55; font-size: 15px">Knows how Vgate, vLinker, Veepeak, HM-10 clones and Nordic UART bridges are set up, and figures out anything else on its own.</p></div>
+      <div class="card"><h3 style="margin: 0 0 10px; font-size: 18px">Wi-Fi</h3><p style="margin: 0; color: #AEB6C2; line-height: 1.55; font-size: 15px">Wi-Fi ELM327 adapters on the usual address, or any address and port you type in.</p></div>
+      <div class="card"><h3 style="margin: 0 0 10px; font-size: 18px">Every protocol</h3><p style="margin: 0; color: #AEB6C2; line-height: 1.55; font-size: 15px">CAN, ISO 9141-2, KWP2000, J1850 PWM/VPW and J1939. If auto-detect doesn't work, it tries each one in turn.</p></div>
+      <div class="card"><h3 style="margin: 0 0 10px; font-size: 18px">Picks itself back up</h3><p style="margin: 0; color: #AEB6C2; line-height: 1.55; font-size: 15px">Starting the engine knocks most adapters offline for a second. Tinkerdash reconnects and keeps logging, even with the screen off.</p></div>
+      <div class="card"><h3 style="margin: 0 0 10px; font-size: 18px">Shows you what's going on</h3><p style="margin: 0; color: #AEB6C2; line-height: 1.55; font-size: 15px">An adapter console and a traffic log you can share, so you can see exactly what your adapter is saying.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- open source -->
+<section id="open-source" style="max-width: 1200px; margin: 0 auto; padding: 96px 24px; display: flex; flex-wrap: wrap; gap: 48px; align-items: flex-start">
+  <div style="flex: 1 1 420px; min-width: 0">
+    <div style="color: #5AC8FA; font-weight: 600; font-size: 14px; letter-spacing: 1px; margin-bottom: 12px">OPEN SOURCE</div>
+    <h2 style="font-family: 'Space Grotesk', sans-serif; font-size: 44px; line-height: 1.1; letter-spacing: -1px; margin: 0 0 18px">Read it, fork it, make it yours.</h2>
+    <p style="font-size: 17px; line-height: 1.6; color: #AEB6C2; margin: 0 0 16px">Tinkerdash is written in Kotlin with Jetpack Compose and licensed under GPL-3.0. The OBD core is plain Kotlin, and it's tested against the simulator on every build.</p>
+    <p style="font-size: 17px; line-height: 1.6; color: #AEB6C2; margin: 0 0 24px">No accounts, no ads, no tracking. Your data stays on your phone unless you choose to send it to your own server.</p>
+    <div style="display: flex; gap: 10px; flex-wrap: wrap"><span class="chip">Kotlin</span><span class="chip">Jetpack Compose</span><span class="chip">Android 7.0+</span><span class="chip">GPL-3.0</span><span class="chip">No Play Services</span></div>
+  </div>
+  <div style="flex: 1 1 460px; min-width: 0">
+    <pre style="margin: 0; background: #07080A; border: 1px solid #1E232B; border-radius: 18px; padding: 24px; font-family: 'JetBrains Mono', monospace; font-size: 14px; line-height: 1.7; color: #C9D0DA; overflow-x: auto"><span style="color: #8A93A3"># build it yourself</span>
+git clone https://github.com/lionblaze55/tinkerdash
+cd tinkerdash
+./gradlew :app:assembleRelease
+
+<span style="color: #8A93A3"># parser, protocol and simulator tests</span>
+./gradlew :app:testDebugUnitTest</pre>
+    <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 16px">
+      <div class="card" style="padding: 18px"><div style="font-family: 'JetBrains Mono'; font-size: 13px; color: #5AC8FA">core/transport</div><div style="color: #AEB6C2; font-size: 14px; margin-top: 6px">Classic, BLE, Wi-Fi, simulator</div></div>
+      <div class="card" style="padding: 18px"><div style="font-family: 'JetBrains Mono'; font-size: 13px; color: #5AC8FA">core/obd</div><div style="color: #AEB6C2; font-size: 14px; margin-top: 6px">Parser, PIDs, Mode 05/06/09, J1939</div></div>
+      <div class="card" style="padding: 18px"><div style="font-family: 'JetBrains Mono'; font-size: 13px; color: #5AC8FA">core/can</div><div style="color: #AEB6C2; font-size: 14px; margin-top: 6px">DBC decoding, bus monitor</div></div>
+      <div class="card" style="padding: 18px"><div style="font-family: 'JetBrains Mono'; font-size: 13px; color: #5AC8FA">core/perf</div><div style="color: #AEB6C2; font-size: 14px; margin-top: 6px">Timers, dyno, speed-density</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- download -->
+<section id="download" style="max-width: 1200px; margin: 0 auto; padding: 0 24px 96px">
+  <div style="border-radius: 28px; background: #12151A; border: 1px solid #1E232B; padding: 56px 40px; display: flex; flex-wrap: wrap; gap: 40px; align-items: center; justify-content: space-between">
+    <div style="flex: 1 1 420px; min-width: 0">
+      <h2 style="font-family: 'Space Grotesk', sans-serif; font-size: 44px; letter-spacing: -1px; margin: 0 0 12px">Get Tinkerdash</h2>
+      <p style="font-size: 17px; color: #AEB6C2; margin: 0; line-height: 1.6">Version 0.2.0 · Android 7.0 or newer · about 1.8 MB. No adapter yet? The simulator lets you try it anyway. Older versions are on the <a href="https://github.com/lionblaze55/tinkerdash/releases">releases page</a>. Tinkerdash is free. If it helps you out, a coffee on Ko-fi is always appreciated.</p>
+    </div>
+    <div style="display: flex; gap: 12px; flex-wrap: wrap">
+      <a href="https://github.com/lionblaze55/tinkerdash/releases/latest/download/tinkerdash.apk" style="padding: 16px 26px; border-radius: 14px; background: #5AC8FA; color: #00131C; font-weight: 600; font-size: 16px">Download APK</a>
+      <a href="https://github.com/lionblaze55/tinkerdash" style="padding: 16px 26px; border-radius: 14px; border: 1px solid #2E343E; color: #ECEEF1; font-weight: 600; font-size: 16px">View on GitHub</a>
+      <a href="https://ko-fi.com/lionblaze55" style="padding: 16px 26px; border-radius: 14px; background: #FF5E5B; color: #FFFFFF; font-weight: 600; font-size: 16px">Support on Ko-fi</a>
+    </div>
+  </div>
+</section>
+
+<footer style="border-top: 1px solid #15181D">
+  <div style="max-width: 1200px; margin: 0 auto; padding: 32px 24px 48px; display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; color: #8A93A3; font-size: 13px; line-height: 1.6">
+    <div>Tinkerdash · GPL-3.0 · Independent project, not affiliated with any app, adapter or car maker mentioned here.</div>
+    <div><a href="https://github.com/lionblaze55/tinkerdash">GitHub</a> · <a href="https://github.com/lionblaze55/tinkerdash/releases">Releases</a> · <a href="https://ko-fi.com/lionblaze55">Ko-fi</a> · Map tiles © OpenStreetMap contributors</div>
+  </div>
+</footer>
+</div>
+</body>
+</html>

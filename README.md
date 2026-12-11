@@ -4,7 +4,7 @@
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 [![Support on Ko-fi](https://img.shields.io/badge/Support%20on-Ko--fi-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/lionblaze55)
 
-Tinkerdash is a clean, fast OBD-II app for Android, written in Kotlin and Jetpack Compose. It aims for the depth of the classic pro tools, with a calmer interface that's easy to read from the driver's seat. It works with almost any ELM327-compatible adapter over Bluetooth Classic, Bluetooth LE or Wi-Fi.
+Tinkerdash is an OBD-II app for Android. Plug a cheap adapter into your car and you get live gauges, trouble codes, drive logs and performance timers, without the cluttered screens most OBD apps have. It's written in Kotlin with Jetpack Compose and is compatible with most Bluetooth and Wi-Fi OBD-II adapters, including budget ELM327 clones.
 
 <p>
   <img src="docs/screenshots/01-dashboard.webp" width="200" alt="Dashboard">
@@ -22,50 +22,50 @@ Tinkerdash is a clean, fast OBD-II app for Android, written in Kotlin and Jetpac
   <img src="docs/screenshots/21-j1939-dashboard.webp" width="200" alt="J1939 truck">
 </p>
 
-**[⬇ Download the latest APK](https://github.com/lionblaze55/tinkerdash/releases/latest/download/tinkerdash.apk)** · [All releases](https://github.com/lionblaze55/tinkerdash/releases) · [Support on Ko-fi](https://ko-fi.com/lionblaze55)
+**[Website](https://lionblaze55.github.io/tinkerdash/) · [⬇ Download the latest APK](https://github.com/lionblaze55/tinkerdash/releases/latest/download/tinkerdash.apk)** · [All releases](https://github.com/lionblaze55/tinkerdash/releases) · [Support on Ko-fi](https://ko-fi.com/lionblaze55)
 
-Runs on Android 7.0 or newer. No adapter yet? Open the app and connect to the built-in simulator.
+You'll need Android 7.0 or newer. Don't have an adapter yet? The app has a built-in simulator, so you can try everything first.
 
-## Features
+## What it does
 
-**Connect to anything**
-- Works with any ELM327-compatible adapter over Bluetooth Classic, Bluetooth LE or Wi-Fi: OBDLink and other STN adapters, Vgate, vLinker, Veepeak, Konnwei and the no-name "v1.5" or "v2.1" clones.
-- Supports every OBD-II protocol: CAN 11/29-bit at 500/250k, ISO 9141-2 (with the slow 5-baud start-up), KWP2000 and J1850 PWM/VPW. It also reads **SAE J1939** heavy-duty trucks and finds them automatically.
-- Fast polling: on CAN cars it sends up to 6 PIDs per request, talks to the engine ECU directly and uses the ELM response-count shortcut. If the ECU or adapter doesn't support a shortcut, the app turns it off.
-- Reconnects on its own after a dropout, such as when cranking the engine cuts power to the adapter.
+### Connecting
+- Works with OBDLink and other STN adapters, Vgate, vLinker, Veepeak, Konnwei, and the no-name "v1.5" and "v2.1" clones, over Bluetooth Classic, Bluetooth LE or Wi-Fi.
+- Speaks every OBD-II protocol: CAN (11 and 29-bit, 500k and 250k), ISO 9141-2, KWP2000 and J1850 PWM/VPW. It also picks up J1939 heavy-duty trucks on its own.
+- On CAN cars it asks for up to six values at once, so the gauges update quickly. If your car or adapter can't handle that, it backs off.
+- If the connection drops (cranking the engine does this to a lot of adapters), it reconnects by itself.
 
-**See it**
-- Editable dashboards made of dials, bars, digital readouts and live graphs, with warning and alarm colours.
-- **Dashboard mode:** full-screen, black background for OLED screens, swipeable pages, HUD mirror, keeps the screen awake.
-- Live data for every sensor the car reports, each with a 60-second history graph.
-- Calculated values: boost/vacuum, instant and trip fuel economy, fuel flow, AFR, power and torque, **airflow estimated from MAP on cars without a MAF sensor**, range on the remaining fuel, and a trip computer.
-- **Phone sensors:** GPS speed and altitude, speedometer error, and a G-meter from the accelerometer.
-- **Alerts:** a tone and a spoken warning ("Coolant temperature high, 232 degrees") when a value crosses a limit you set.
+### Watching
+- Dashboards you build yourself from dials, bars, numbers and graphs, with warning and alarm colours.
+- Dashboard mode: full screen on a black background, swipe between pages, mirror it for a windshield HUD, and the screen stays on.
+- Every sensor the car reports, each with a graph of the last 60 seconds.
+- Calculated values like boost, fuel economy, fuel flow, AFR, power, torque and range. Cars without a MAF sensor get an airflow estimate from manifold pressure.
+- Phone sensors too: GPS speed and altitude, how far off your speedometer is, and a G-meter.
+- Alerts that beep and talk to you ("Coolant temperature high, 232 degrees") when something goes past a limit you set.
 
-**Diagnose it**
-- Stored, pending and permanent codes from all OBD ECUs, plus freeze frame, readiness, VIN, calibration IDs and ECU names.
-- **All-module scan:** ABS, airbag, body, transmission and instrument codes via UDS/KWP2000 on CAN, and you can clear them per module.
-- **Mode 06 self-tests** with pass limits, including misfire counts per cylinder. **Mode 05** O2 sensor tests on older cars.
-- Calibration checksums (CVN) and how often each emissions monitor runs (in-use performance ratios).
-- J1939 DM1 fault codes (SPN/FMI) with descriptions.
+### Diagnosing
+- Stored, pending and permanent codes, freeze frame, readiness monitors, VIN and ECU info.
+- A scan of the other modules (ABS, airbag, body, transmission, cluster) over UDS or KWP2000 on CAN cars. You can clear codes one module at a time.
+- Mode 06 test results with their pass limits, including misfire counts for each cylinder, and Mode 05 O2 sensor tests on older cars.
+- Calibration checksums and how often each emissions monitor has run.
+- J1939 fault codes, described in plain English.
 
-**Record it**
-- Every drive is logged automatically with its GPS route. Review it on a multi-sensor graph with scrubbing, see the route on a map coloured by any sensor, replay it through the dashboard, or export it to CSV.
-- **Performance:** 0–60 / 0–100, quarter mile with 60 ft, 330 ft and ⅛ mile splits and trap speeds, 60–0 braking distance, a road dyno that plots power and torque curves, and a G-meter.
+### Recording
+- Every drive gets logged with its GPS route. Scrub through the graphs, see the route coloured by any sensor, play it back on the dashboard, or export it as CSV.
+- Performance timers: 0–60 and 0–100, quarter mile with the usual splits and trap speeds, 60–0 braking, a road dyno for power and torque curves, and a G-meter.
 
-**Extend it**
-- **Custom PIDs:** Mode 22 and other manufacturer PIDs with custom headers, using Torque-style equations. You can **import and export Torque-format PID CSV files**.
-- **CAN bus monitor:** watch raw broadcast traffic, load a **DBC file** (for example from comma.ai's MIT-licensed opendbc) and put decoded signals like wheel speeds or steering angle on any dashboard.
-- **Vehicle profiles:** engine size, fuel type, tank size, weight and drag for each car.
-- **Automation:** start automatically when your car's stereo or hands-free connects over Bluetooth, and stop and save the log when it disconnects. There's also a home-screen widget, a Tasker broadcast (`dev.tinkerdash.obd.LIVE_DATA`) and live JSON upload to your own server.
-- **Adapter console** and a shareable traffic log for troubleshooting.
-- A **built-in simulator** (CAN car, K-line car, J1939 truck, plus a CAN broadcast bus), so every screen works without hardware.
+### Going further
+- Custom PIDs with your own headers and Torque-style equations like `(A*256+B)/4`. You can import and export Torque-format CSV files.
+- A CAN bus monitor. Load a DBC file (opendbc from comma.ai is a good place to start) and put things like wheel speeds or steering angle on a dashboard.
+- Profiles for each car, with engine size, fuel type, tank size and weight.
+- Automation: start when your car's Bluetooth connects and save the log when it disconnects. There's also a home-screen widget, a broadcast for Tasker (`dev.tinkerdash.obd.LIVE_DATA`), and JSON upload to your own server.
+- An adapter console and a traffic log you can share when something isn't working.
+- The simulator covers a CAN car, a K-line car and a J1939 truck, plus a CAN broadcast bus, so every screen works without hardware.
 
-Tinkerdash doesn't bundle anyone else's PID lists or DBC files. You import the files you want to use.
+Tinkerdash doesn't ship anyone else's PID lists or DBC files. You bring the ones you want.
 
-## Build
+## Building it
 
-Requirements: JDK 17+ and Android SDK 36. Clone the repo and open it in Android Studio, or build from the command line:
+You'll need JDK 17 or newer and Android SDK 36. Open the project in Android Studio, or build from the command line:
 
 ```
 git clone https://github.com/lionblaze55/tinkerdash
@@ -78,9 +78,9 @@ cd tinkerdash
 ./gradlew :app:testDebugUnitTest -Pscreens=true --tests '*ScreenshotTest*'   # renders screens to app/build/screens
 ```
 
-Releases are built by GitHub Actions: bump `versionName` in `app/build.gradle.kts` and push to `main`, and `.github/workflows/release.yml` tests, builds and publishes `tinkerdash.apk` as a new release (it can also be run from the Actions tab). Add the signing secrets described in that workflow so each release installs over the last; without them the APK is debug-signed.
+Releases are built by GitHub Actions. Bump `versionName` in `app/build.gradle.kts`, push to `main`, and `.github/workflows/release.yml` runs the tests, builds the APK and publishes it as a new release. You can also start it from the Actions tab. Without the signing secrets listed in that workflow, the APK is signed with a debug key, so add them if you want each release to install over the last one.
 
-## Layout
+## How the code is laid out
 
 ```
 core/transport   ClassicBt (SPP + insecure + channel-1 fallbacks), Ble (known UART layouts + auto-detect), Wifi, Demo
@@ -94,21 +94,21 @@ core/ObdManager  connection lifecycle, poll planning by subscription, derived va
 ui/              Compose screens and Canvas gauges
 ```
 
-`core/` has no Compose dependency, and apart from the Android transports it's plain Kotlin, so it runs in JVM unit tests.
+Nothing in `core/` depends on Compose, and apart from the Android transports it's plain Kotlin, so it all runs in ordinary JVM tests.
 
 ## Adapter tips
 
-- Classic Bluetooth adapters must be paired in Android settings first. The PIN is usually `1234` or `0000`. BLE adapters don't need pairing.
-- If an adapter connects but the car doesn't answer, turn the ignition on, or start the engine.
-- For cheap clones that time out, turn on **Settings › Slow adapter mode** and set adaptive timing to *Off*.
-- K-line cars (most European cars from the late '90s and early 2000s) take 3–5 seconds to start the bus on the first request. This is normal.
+- Pair Classic Bluetooth adapters in Android settings first. The PIN is usually `1234` or `0000`. BLE adapters don't need pairing.
+- If the adapter connects but the car doesn't answer, turn the ignition on or start the engine.
+- Cheap clone timing out? Turn on **Settings › Slow adapter mode** and set adaptive timing to *Off*.
+- K-line cars (a lot of European cars from the late '90s and early 2000s) take 3–5 seconds to wake up on the first request. That's normal.
 
 ## Support
 
-Tinkerdash is free and always will be. If it saved you a trip to the shop, you can buy me a coffee:
+Tinkerdash is free and will stay that way. If it saved you a trip to the shop, you can buy me a coffee:
 
 [![Support me on Ko-fi](https://img.shields.io/badge/Buy%20me%20a%20coffee-Ko--fi-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/lionblaze55)
 
 ## License
 
-GPL-3.0-or-later; see [LICENSE](LICENSE). Contributions are welcome: open an issue or a pull request. If you report a connection problem, attach the log from More › Adapter console › Share.
+GPL-3.0-or-later, see [LICENSE](LICENSE). Issues and pull requests are welcome. If you're reporting a connection problem, please attach the log from More › Adapter console › Share.
