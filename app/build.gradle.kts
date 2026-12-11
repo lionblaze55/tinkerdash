@@ -46,7 +46,10 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
-            it.systemProperty("screens", providers.gradleProperty("screens").getOrElse("false"))
+            val screens = providers.gradleProperty("screens").getOrElse("false")
+            it.systemProperty("screens", screens)
+            // Screenshot rendering downloads an Android runtime; only run it when asked (-Pscreens=true).
+            if (screens != "true") it.filter.excludeTestsMatching("*ScreenshotTest")
             it.maxHeapSize = "2g"
             it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
         }
