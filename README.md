@@ -22,7 +22,9 @@ Tinkerdash is a clean, fast OBD-II app for Android, written in Kotlin and Jetpac
   <img src="docs/screenshots/21-j1939-dashboard.webp" width="200" alt="J1939 truck">
 </p>
 
-**Download:** grab the APK from [Releases](https://github.com/lionblaze55/tinkerdash/releases). It runs on Android 7.0 or newer. No adapter yet? Open the app and connect to the built-in simulator.
+**[⬇ Download the latest APK](https://github.com/lionblaze55/tinkerdash/releases/latest/download/tinkerdash.apk)** · [All releases](https://github.com/lionblaze55/tinkerdash/releases) · [Support on Ko-fi](https://ko-fi.com/lionblaze55)
+
+Runs on Android 7.0 or newer. No adapter yet? Open the app and connect to the built-in simulator.
 
 ## Features
 
@@ -76,7 +78,7 @@ cd tinkerdash
 ./gradlew :app:testDebugUnitTest -Pscreens=true --tests '*ScreenshotTest*'   # renders screens to app/build/screens
 ```
 
-The release build is signed with the debug key so you can install it directly. If you distribute it, sign it with your own key.
+Releases are built by GitHub Actions: push a tag like `v0.2.1` and `.github/workflows/release.yml` tests, builds and publishes `tinkerdash.apk` to a new release. Add the signing secrets described in that workflow so each release installs over the last; without them the APK is debug-signed.
 
 ## Layout
 

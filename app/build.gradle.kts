@@ -16,13 +16,25 @@ android {
         versionName = "0.2.0"
     }
 
+    signingConfigs {
+        // CI provides a permanent key through environment variables (see .github/workflows/release.yml).
+        System.getenv("TINKERDASH_KEYSTORE")?.let { ks ->
+            create("release") {
+                storeFile = file(ks)
+                storePassword = System.getenv("TINKERDASH_STORE_PASSWORD")
+                keyAlias = System.getenv("TINKERDASH_KEY_ALIAS")
+                keyPassword = System.getenv("TINKERDASH_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Signed with the debug key so the APK installs directly. Use your own keystore for distribution.
-            signingConfig = signingConfigs.getByName("debug")
+            // Release key when CI provides one, otherwise the debug key so the APK still installs.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {
