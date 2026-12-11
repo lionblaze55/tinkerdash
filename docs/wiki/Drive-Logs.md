@@ -1,0 +1,47 @@
+# Drive logs
+
+Every connection is recorded automatically while **Record every drive** is on (More › Settings, on by default). The log is saved when you disconnect, and you'll find it in the **Logs** tab. Connections shorter than 15 seconds aren't kept, so a quick connect and disconnect doesn't clutter the list.
+
+## What gets recorded
+
+- Every value shown on screen while you drive, at the rate it was polled.
+- A core set that is always kept flowing while recording, so every log is useful even if you were looking at the Diagnose tab: RPM, speed, coolant temperature, engine load and throttle position.
+- Calculated values (boost, economy, power...) and the trip figures.
+- GPS position, speed and altitude, if **Log GPS with every drive** is on and the location permission is granted.
+- G-meter values, if **G-meter from the accelerometer** is on.
+- The VIN, adapter and protocol, for reference.
+
+The log list shows each drive's date, distance, duration and top speed, with totals at the top.
+
+## The drive viewer
+
+Tap a drive to open it.
+
+- **Graphs**: pick up to five sensors with the chips; RPM, speed and boost are picked to start with. They share a time axis. Tap or drag on the chart to read every selected value at that moment.
+- **Route map**: the GPS route on an OpenStreetMap map, coloured by the first selected sensor from low (blue) through amber to high (red). Colouring by speed, RPM or boost shows where you pushed hard.
+- **Summary**: duration, distance, fuel used, top speed, adapter, protocol and the list of sensors logged.
+- **Replay on dashboard** plays the drive back through the live dashboards in real time; **4× speed** plays it faster. Alerts fire during replay just as they did live, which makes replay handy for checking alert thresholds. The status pill shows replay progress; open the connect sheet and tap **Stop** to end it.
+- **Export CSV** opens the share sheet with a spreadsheet-friendly file.
+- **Delete** removes the drive from the phone.
+
+## CSV export format
+
+The exported file has one row every 0.25 seconds and one column per sensor, in your display units, with the unit in the column header:
+
+```
+time_s,"Engine speed (rpm)","Vehicle speed (mph)","Boost / vacuum (psi)"
+0.00,812.000,0.000,-10.200
+0.25,815.000,0.000,-10.150
+...
+```
+
+Each sensor's last known value is carried forward until a new sample arrives, so every row is complete once each sensor has reported once. Columns are blank before a sensor's first sample. This format opens directly in Excel, Google Sheets, LibreOffice and most data-logging tools.
+
+## How logs are stored
+
+Logs live in the app's private storage, so other apps can't read them and they're removed if you uninstall. Each drive is two files named after its start time (for example `20261211-153000`):
+
+- `<id>.csv`: one line per sample, `t_ms,key,value`: milliseconds since the start, the [value key](Sensor-Reference.md), and the value in metric units. This "long" format means the set of logged sensors can change during a drive (when you switch dashboard pages) without breaking anything.
+- `<id>.properties`: the summary (start time, duration, distance, fuel, top speed, VIN, adapter, protocol, keys). It's rewritten every few seconds while recording, so a crash or a phone restart still leaves a usable log.
+
+A one-hour drive is usually a few megabytes, depending on how many sensors were on screen. To keep a copy outside the app, export it.

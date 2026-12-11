@@ -68,7 +68,14 @@ sealed class ConnState {
  */
 data class LogLine(val time: Long, val text: String, val kind: Kind = Kind.INFO) {
     enum class Kind { INFO, TX, RX, ERROR }
-    val clock: String get() = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date(time))
+    val clock: String get() = CLOCK.get()!!.format(Date(time))
+
+    private companion object {
+        // SimpleDateFormat is costly to create and not thread-safe; keep one per thread.
+        val CLOCK = object : ThreadLocal<SimpleDateFormat>() {
+            override fun initialValue() = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
+        }
+    }
 }
 
 /** Fired when a value crosses an alert threshold. */
@@ -391,7 +398,7 @@ class ObdManager(
                 if (plan.customs.isNotEmpty() && cycle % 2 == 0L) {
                     for (c in plan.customs) {
                         val data = sess.queryCustom(c.request, c.header) ?: continue
-                        val v = runCatching { Expression.parse(c.equation).eval(data) }.getOrNull() ?: continue
+                        val v = runCatching { Expression.cached(c.equation).eval(data) }.getOrNull() ?: continue
                         gotAny = true
                         publish(mapOf(c.key to v))
                     }
@@ -699,7 +706,7 @@ class ObdManager(
         val s = requireSession()
         val data = s.queryCustom(c.request, c.header) ?: return "No response"
         val hex = data.joinToString(" ") { "%02X".format(it) }
-        val v = runCatching { Expression.parse(c.equation).eval(data) }
+        val v = runCatching { Expression.cached(c.equation).eval(data) }
         return v.fold({ "Bytes: $hex → %.3f".format(it) }, { "Bytes: $hex · equation error: ${it.message}" })
     }
 }

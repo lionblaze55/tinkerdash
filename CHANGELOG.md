@@ -1,0 +1,50 @@
+# Changelog
+
+All notable changes to Tinkerdash. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [semantic versioning](https://semver.org/).
+
+## Unreleased
+
+### Added
+- A wiki with a page for every feature, a sensor reference generated from the code, and developer guides (architecture, code recipes, protocol notes, releasing).
+- Contributor tooling: issue and pull request templates, Dependabot, `.editorconfig`, a changelog, and a docs check in CI.
+- In-depth code comments across the OBD core, the simulator and the screens.
+- CI now checks wiki links, publishes an Android lint report, and syncs the wiki; release notes come from this changelog.
+
+### Changed
+- Custom PID equations are parsed once and cached instead of on every poll.
+- Gauge lookups for built-in sensors are a map lookup instead of rebuilding the sensor list.
+- Dependencies moved to a Gradle version catalog (`gradle/libs.versions.toml`); unused lifecycle libraries removed; Gradle build cache enabled.
+- Website: rebuilt with a shared stylesheet instead of inline styles, explicit image sizes to avoid layout shift, smaller screenshots (about 40% less to download), one fewer web font, and the version and APK size filled in automatically at publish time. Screenshots now live only in `docs/screenshots/`.
+
+### Fixed
+- Bluetooth LE writes on Android 13+ compared the result with the wrong constant (harmless today because both are 0, but fragile).
+- Removed a literal byte-order-mark character from the Torque CSV importer's source.
+
+## [0.2.1] - 2026-12-11
+
+### Changed
+- The gauge in the app icon and logo is now symmetrical.
+
+### Known issues
+- Release APKs so far are signed with a temporary key, so 0.2.1 doesn't install over 0.2.0; uninstall 0.2.0 first.
+
+## [0.2.0] - 2026-12-11
+
+First public release.
+
+### Added
+- Bluetooth Classic, Bluetooth LE and Wi-Fi adapters, with fallbacks for clone quirks.
+- CAN, ISO 9141-2, KWP2000, J1850 and J1939 protocols, with automatic detection.
+- Dashboards with dial, bar, digital and graph gauges, full-screen dashboard mode and HUD mirror.
+- Live data for every supported PID, with history.
+- Trouble codes (stored, pending, permanent), clearing, readiness, freeze frame and vehicle info.
+- All-module scan over UDS and KWP2000, Mode 06 and Mode 05 test results, Mode 09 emissions details.
+- Drive logs with GPS route maps, graphs, CSV export and replay.
+- Performance timers: 0–60, quarter mile, braking, road dyno and G-meter.
+- Vehicle profiles, alerts with tone and voice, custom PIDs with Torque-format CSV import and export.
+- CAN bus monitor with DBC signal decoding.
+- Auto-start with the car's Bluetooth, home-screen widget, Tasker broadcast and HTTP upload.
+- A built-in simulator for a CAN car, a K-line car and a J1939 truck.
+
+[0.2.1]: https://github.com/lionblaze55/tinkerdash/releases/tag/v0.2.1
+[0.2.0]: https://github.com/lionblaze55/tinkerdash/releases/tag/v0.2.0

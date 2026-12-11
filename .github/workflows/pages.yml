@@ -1,9 +1,16 @@
 name: Website
 
+# Builds the site with tools/build_site.py (screenshots from docs/screenshots, version from
+# app/build.gradle.kts, APK size from the latest release) and publishes it to the gh-pages
+# branch, which GitHub Pages serves. Runs when the site or screenshots change, and after
+# every successful release so the version and download size stay current.
 on:
   push:
     branches: [main]
-    paths: ['site/**', '.github/workflows/pages.yml']
+    paths: ['site/**', 'docs/screenshots/**', 'tools/build_site.py', '.github/workflows/pages.yml']
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -15,16 +22,24 @@ concurrency:
 
 jobs:
   publish:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Publish site/ to the gh-pages branch
+        with:
+          ref: main
+
+      - name: Build
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 tools/build_site.py
+
+      - name: Publish to gh-pages
         run: |
-          cd site
-          touch .nojekyll
+          cd _site
           git init -q -b gh-pages
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
           git add -A
           git commit -q -m "Website from ${GITHUB_SHA::7}"
-          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" gh-pages

@@ -1,0 +1,49 @@
+name: Bug report
+description: Something doesn't work, crashes, or shows wrong values
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! The adapter log is the most useful thing you can attach:
+        More › Adapter console › turn on "Log all adapter traffic", reproduce the problem, then "Share log".
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Tinkerdash version
+      description: More › About
+      placeholder: "0.2.1"
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and Android version
+      placeholder: "Samsung Galaxy XCover6 Pro, Android 14"
+    validations:
+      required: true
+  - type: input
+    id: adapter
+    attributes:
+      label: Adapter
+      description: Brand and model, and whether it's Bluetooth Classic, Bluetooth LE or Wi-Fi
+      placeholder: "Vgate iCar Pro, Bluetooth LE"
+  - type: input
+    id: car
+    attributes:
+      label: Car
+      description: Make, model, year and engine
+      placeholder: "1998 Volvo S70 T5"
+  - type: textarea
+    id: log
+    attributes:
+      label: Adapter log
+      description: Paste the shared log or attach the file. Remove the VIN first if you prefer.
+      render: text

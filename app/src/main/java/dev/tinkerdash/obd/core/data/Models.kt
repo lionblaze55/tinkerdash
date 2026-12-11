@@ -168,12 +168,16 @@ data class DashPage(val id: String, val name: String, val tiles: List<Tile>)
  * looked up by key and filtered against what the connected car supports.
  */
 object MetricCatalog {
-    fun all(custom: List<CustomPid>, dbc: Dbc? = null): List<Metric> =
-        Pids.ALL.map { it.metric() } + Calculated.ALL + custom.map { it.metric() } + (dbc?.allSignals?.map { it.metric() } ?: emptyList())
+    /** Standard PIDs and calculated values never change, so build their Metric objects once. */
+    private val builtIn: List<Metric> by lazy { Pids.ALL.map { it.metric() } + Calculated.ALL }
+    private val builtInByKey: Map<String, Metric> by lazy { builtIn.associateBy { it.key } }
 
+    fun all(custom: List<CustomPid>, dbc: Dbc? = null): List<Metric> =
+        builtIn + custom.map { it.metric() } + (dbc?.allSignals?.map { it.metric() } ?: emptyList())
+
+    /** Look up one metric by key. Called for every gauge on every recomposition, so built-ins are a map lookup. */
     fun find(key: String, custom: List<CustomPid>, dbc: Dbc? = null): Metric? =
-        Pids.ALL.firstOrNull { it.key == key }?.metric()
-            ?: Calculated.ALL.firstOrNull { it.key == key }
+        builtInByKey[key]
             ?: custom.firstOrNull { it.key == key }?.metric()
             ?: dbc?.signal(key)?.metric()
 

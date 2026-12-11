@@ -22,7 +22,7 @@ Tinkerdash is an OBD-II app for Android. Plug a cheap adapter into your car and 
   <img src="docs/screenshots/21-j1939-dashboard.webp" width="200" alt="J1939 truck">
 </p>
 
-**[Website](https://lionblaze55.github.io/tinkerdash/) · [⬇ Download the latest APK](https://github.com/lionblaze55/tinkerdash/releases/latest/download/tinkerdash.apk)** · [All releases](https://github.com/lionblaze55/tinkerdash/releases) · [Support on Ko-fi](https://ko-fi.com/lionblaze55)
+**[Website](https://lionblaze55.github.io/tinkerdash/) · [Docs](https://github.com/lionblaze55/tinkerdash/wiki) · [⬇ Download the latest APK](https://github.com/lionblaze55/tinkerdash/releases/latest/download/tinkerdash.apk)** · [All releases](https://github.com/lionblaze55/tinkerdash/releases) · [Support on Ko-fi](https://ko-fi.com/lionblaze55)
 
 You'll need Android 7.0 or newer. Don't have an adapter yet? The app has a built-in simulator, so you can try everything first.
 
@@ -63,6 +63,10 @@ You'll need Android 7.0 or newer. Don't have an adapter yet? The app has a built
 
 Tinkerdash doesn't ship anyone else's PID lists or DBC files. You bring the ones you want.
 
+## Documentation
+
+The [wiki](https://github.com/lionblaze55/tinkerdash/wiki) explains every feature in detail: [getting started](docs/wiki/Getting-Started.md), [choosing an adapter](docs/wiki/Choosing-an-Adapter.md), [diagnostics](docs/wiki/Diagnostics.md), [custom PIDs](docs/wiki/Custom-PIDs.md), [automation](docs/wiki/Automation-and-Integrations.md), [troubleshooting](docs/wiki/Troubleshooting.md) and more. Its source is in [`docs/wiki/`](docs/wiki/), so it's updated through normal pull requests.
+
 ## Building it
 
 You'll need JDK 17 or newer and Android SDK 36. Open the project in Android Studio, or build from the command line:
@@ -78,7 +82,9 @@ cd tinkerdash
 ./gradlew :app:testDebugUnitTest -Pscreens=true --tests '*ScreenshotTest*'   # renders screens to app/build/screens
 ```
 
-Releases are built by GitHub Actions. Bump `versionName` in `app/build.gradle.kts`, push to `main`, and `.github/workflows/release.yml` runs the tests, builds the APK and publishes it as a new release. You can also start it from the Actions tab. Without the signing secrets listed in that workflow, the APK is signed with a debug key, so add them if you want each release to install over the last one.
+Before sending a pull request, also run `python3 tools/check_docs.py` (wiki links and the generated sensor reference). [CONTRIBUTING.md](CONTRIBUTING.md) has the ground rules, and the wiki's [architecture](docs/wiki/Architecture.md) and [code recipes](docs/wiki/Code-Recipes.md) pages explain how to make common changes.
+
+Releases are built by GitHub Actions when `versionName` in `app/build.gradle.kts` changes on `main`; see [Releasing](docs/wiki/Releasing.md). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## How the code is laid out
 

@@ -16,7 +16,7 @@ object TorqueCsv {
         val out = mutableListOf<CustomPid>()
         val skipped = mutableListOf<Pair<String, String>>()
         for (raw in text.lineSequence()) {
-            val line = raw.trim().removePrefix("﻿")
+            val line = raw.trim().removePrefix("\uFEFF") // byte-order mark that Excel adds to CSV files
             if (line.isEmpty() || line.startsWith("#")) continue
             val f = splitCsv(line)
             if (f.size < 4) continue

@@ -137,7 +137,9 @@ fun TinkerdashRoot(
 }
 
 /**
- * App bar: title, a status dot (green connected, amber connecting, red failed) and the adapter name. Tapping it opens the connect sheet.
+ * App bar: title and a status pill (grey "Connect", amber while connecting, green with the
+ * adapter name and battery voltage when connected, red after a failure). Tapping it opens the
+ * connect sheet.
  */
 @Composable
 private fun TopBar(app: TinkerdashApp, state: ConnState, onConnectClick: () -> Unit) {

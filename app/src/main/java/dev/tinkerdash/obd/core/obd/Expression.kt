@@ -27,6 +27,15 @@ class Expression private constructor(private val root: Node) {
         /** Parse [src] or throw IllegalArgumentException with a message suitable for showing to the user. */
         fun parse(src: String): Expression = Expression(Parser(src).parseAll())
 
+        private val cache = java.util.concurrent.ConcurrentHashMap<String, Expression>()
+
+        /**
+         * Like [parse], but remembers the result. Custom PIDs are evaluated on every poll cycle,
+         * so parsing each equation once instead of several times a second matters. The cache is
+         * keyed by the equation text, so editing an equation simply parses the new text.
+         */
+        fun cached(src: String): Expression = cache[src] ?: parse(src).also { if (cache.size < 512) cache[src] = it }
+
         /**
          * Null if [src] is a valid equation, otherwise the error message. Used by the custom PID editor as
          * you type.

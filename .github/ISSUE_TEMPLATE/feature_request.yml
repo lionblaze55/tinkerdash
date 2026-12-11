@@ -1,0 +1,20 @@
+name: Feature request
+description: Suggest something new
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do?
+      description: Describe what you're trying to achieve, rather than a specific solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could Tinkerdash help?
+  - type: textarea
+    id: context
+    attributes:
+      label: Anything else?
+      description: Your car and adapter, how another app does it, screenshots.

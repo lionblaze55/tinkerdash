@@ -1,0 +1,62 @@
+name: Wiki
+
+# Copies docs/wiki to the GitHub wiki whenever it changes on main, so the wiki is edited
+# through normal commits and pull requests. Links written as Page.md (which work when browsing
+# the folder on GitHub) are rewritten to wiki links.
+#
+# One-time setup: GitHub only creates the wiki's git repository after its first page is saved.
+# Open the repository's Wiki tab, click "Create the first page" and save it; this workflow then
+# replaces it with the real pages.
+on:
+  push:
+    branches: [main]
+    paths: ['docs/wiki/**', 'tools/**', '.github/workflows/wiki.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: wiki
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check links
+        run: python3 tools/check_docs.py
+
+      - name: Clone the wiki
+        id: clone
+        run: |
+          if git clone --depth 1 "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.wiki.git" wiki; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::The wiki doesn't exist yet. Open the Wiki tab, create and save the first page, then re-run this workflow."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Copy pages
+        if: steps.clone.outputs.ok == 'true'
+        run: |
+          find wiki -maxdepth 1 -name '*.md' -delete
+          for f in docs/wiki/*.md; do
+            name=$(basename "$f")
+            [ "$name" = "README.md" ] && continue
+            # Page.md -> Page and Page.md#anchor -> Page#anchor, for relative links only
+            sed -E 's/\]\(([A-Za-z0-9_-]+)\.md(#[^)]*)?\)/](\1\2)/g' "$f" > "wiki/$name"
+          done
+
+      - name: Push
+        if: steps.clone.outputs.ok == 'true'
+        run: |
+          cd wiki
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "Wiki already up to date."; exit 0; fi
+          git commit -q -m "Sync from ${GITHUB_SHA::7}"
+          git push

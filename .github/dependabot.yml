@@ -1,0 +1,21 @@
+# Weekly pull requests for outdated Gradle dependencies and GitHub Actions.
+# Grouped so routine updates arrive as one PR each rather than one per library.
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      androidx-and-kotlin:
+        patterns: ["androidx.*", "org.jetbrains.*", "com.android.*"]
+      everything-else:
+        patterns: ["*"]
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]

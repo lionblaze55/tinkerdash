@@ -1,10 +1,16 @@
 name: Build
 
+# Runs on every push and pull request: unit tests, docs checks, Android lint (report only)
+# and a release APK, uploaded as an artifact you can download from the run page.
 on:
   push:
     branches: [main]
   pull_request:
   workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
@@ -16,11 +22,27 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
+
+      - name: Docs (wiki links, generated sensor reference)
+        run: python3 tools/check_docs.py
+
       - name: Unit tests (parser, protocols, simulator)
         run: ./gradlew :app:testDebugUnitTest
-      - name: Build APK
-        run: ./gradlew :app:assembleRelease
-      - uses: actions/upload-artifact@v4
+
+      - name: Lint and release APK
+        run: ./gradlew :app:lintDebug :app:assembleRelease
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
           name: tinkerdash-apk
           path: app/build/outputs/apk/release/*.apk
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports
+          path: |
+            app/build/reports/lint-results-debug.html
+            app/build/reports/tests/

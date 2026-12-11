@@ -187,7 +187,8 @@ class BleTransport(
             val done = CompletableDeferred<Boolean>()
             writeDone = done
             val started = if (Build.VERSION.SDK_INT >= 33) {
-                g.writeCharacteristic(c, chunk, writeType) == BluetoothGatt.GATT_SUCCESS
+                // The API 33 overload returns a BluetoothStatusCodes value, not a GATT status.
+                g.writeCharacteristic(c, chunk, writeType) == android.bluetooth.BluetoothStatusCodes.SUCCESS
             } else {
                 @Suppress("DEPRECATION")
                 c.writeType = writeType

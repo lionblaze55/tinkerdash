@@ -1,0 +1,42 @@
+name: Adapter or car report
+description: Tell us how Tinkerdash works with your adapter or car (working or not)
+labels: [compatibility]
+body:
+  - type: markdown
+    attributes:
+      value: Reports of adapters and cars that work are just as useful as ones that don't.
+  - type: input
+    id: adapter
+    attributes:
+      label: Adapter
+      description: Brand, model and connection type. The chip shown on the Diagnose tab helps too.
+      placeholder: "OBDLink MX+ (STN2255), Bluetooth Classic"
+    validations:
+      required: true
+  - type: input
+    id: car
+    attributes:
+      label: Car
+      placeholder: "2014 Mazda 3 2.0 petrol"
+    validations:
+      required: true
+  - type: input
+    id: protocol
+    attributes:
+      label: Protocol shown when connected
+      placeholder: "ISO 15765-4 CAN (11 bit, 500 kbaud)"
+  - type: dropdown
+    id: result
+    attributes:
+      label: How did it go?
+      options:
+        - Everything I tried works
+        - Works, with problems (describe below)
+        - Doesn't connect
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: What worked, what didn't, and the adapter log if something failed
