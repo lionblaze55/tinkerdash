@@ -6,5 +6,5 @@ object Links {
     const val ISSUES = "$REPO/issues"
     const val RELEASES = "$REPO/releases"
     /** Ko-fi page for donations; null hides the button. */
-    val KOFI: String? = null
+    val KOFI: String? = "https://ko-fi.com/lionblaze55"
 }

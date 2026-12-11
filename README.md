@@ -2,6 +2,7 @@
 
 [![Build](https://github.com/lionblaze55/tinkerdash/actions/workflows/build.yml/badge.svg)](https://github.com/lionblaze55/tinkerdash/actions/workflows/build.yml)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+[![Support on Ko-fi](https://img.shields.io/badge/Support%20on-Ko--fi-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/lionblaze55)
 
 Tinkerdash is a clean, fast OBD-II app for Android, written in Kotlin and Jetpack Compose. It aims for the depth of the classic pro tools, with a calmer interface that's easy to read from the driver's seat. It works with almost any ELM327-compatible adapter over Bluetooth Classic, Bluetooth LE or Wi-Fi.
 
@@ -99,6 +100,12 @@ ui/              Compose screens and Canvas gauges
 - If an adapter connects but the car doesn't answer, turn the ignition on, or start the engine.
 - For cheap clones that time out, turn on **Settings › Slow adapter mode** and set adaptive timing to *Off*.
 - K-line cars (most European cars from the late '90s and early 2000s) take 3–5 seconds to start the bus on the first request. This is normal.
+
+## Support
+
+Tinkerdash is free and always will be. If it saved you a trip to the shop, you can buy me a coffee:
+
+[![Support me on Ko-fi](https://img.shields.io/badge/Buy%20me%20a%20coffee-Ko--fi-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/lionblaze55)
 
 ## License
 
