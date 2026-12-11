@@ -1,21 +1,47 @@
 package dev.tinkerdash.obd.core.obd
 
+/**
+ * How a code was found.
+ *  - STORED (Mode 03, or UDS status "confirmed"): turned the check engine light on, or would have.
+ *  - PENDING (Mode 07, or UDS "pending"): seen once; becomes stored if it happens again on the next drive.
+ *  - PERMANENT (Mode 0A): can't be cleared with a scan tool; the ECU removes it after the monitor
+ *    passes again. Exists so clearing codes right before an inspection doesn't hide a fault.
+ *  - HISTORY (UDS modules only): was present at some point but isn't confirmed or pending now.
+ */
 enum class DtcKind(val label: String) { STORED("Stored"), PENDING("Pending"), PERMANENT("Permanent"), HISTORY("History") }
 
+/**
+ * One diagnostic trouble code. [code] is "P0301" for OBD-II codes, "C0035-11" for UDS codes from
+ * the module scan (base code plus failure-type byte) or "SPN 110 FMI 0" for J1939. [ecu] is the
+ * address of the module that reported it.
+ */
 data class Dtc(val code: String, val kind: DtcKind, val ecu: String) {
     val description: String get() = describe(code)
     val system: String get() = when (code.firstOrNull()) {
         'P' -> "Powertrain"; 'C' -> "Chassis"; 'B' -> "Body"; 'U' -> "Network"; else -> ""
     }
+    /**
+     * P1xxx, P3xxx (and B/C/U 1xxx/3xxx) codes are defined by the car maker, so generic descriptions can't be
+     * precise.
+     */
     val manufacturerSpecific: Boolean get() = code.length == 5 && (code[1] == '1' || code[1] == '3')
 
     companion object {
+        /**
+         * Two raw bytes to a code. The top two bits of [a] pick the letter (P, C, B, U), the next two the
+         * first digit (0-3), and the remaining 12 bits are the last three hex digits.
+         * Example: 01 33 -> P0133.
+         */
         fun format(a: Int, b: Int): String {
             val letter = "PCBU"[(a shr 6) and 0x03]
             val d1 = (a shr 4) and 0x03
             return "%c%d%X%02X".format(letter, d1, a and 0x0F, b)
         }
 
+        /**
+         * Plain-English description: the specific text if we have it, otherwise a description of the
+         * code's area (e.g. "ignition system or misfire" for P03xx).
+         */
         fun describe(code: String): String {
             if (code.startsWith("SPN")) return J1939.describe(code) ?: "J1939 fault"
             // UDS codes carry a failure-type byte: "C0035-11" -> base code + failure type
@@ -55,6 +81,7 @@ data class Dtc(val code: String, val kind: DtcKind, val ecu: String) {
             else -> if (ftb >= 0) "failure type %02X".format(ftb) else ""
         }
 
+        /** SAE J2012 groups generic powertrain codes by their third character. */
         private fun area(code: String) = when (code[2]) {
             '0' -> "fuel, air or emission controls"
             '1', '2' -> "fuel and air metering"
@@ -67,6 +94,12 @@ data class Dtc(val code: String, val kind: DtcKind, val ecu: String) {
             else -> "powertrain"
         }
 
+        /**
+         * Descriptions for the most common generic codes, written in plain language. It deliberately
+         * doesn't try to cover every code; [describe] falls back to the code's area for the rest.
+         * Contributions welcome, but please only add generic (P0/P2/U0) codes whose meaning is the same
+         * on every make.
+         */
         private val DESCRIPTIONS: Map<String, String> = mapOf(
             "P0010" to "Camshaft position actuator circuit (bank 1)",
             "P0011" to "Camshaft timing over-advanced or system performance (bank 1)",
@@ -309,7 +342,14 @@ data class Dtc(val code: String, val kind: DtcKind, val ecu: String) {
     }
 }
 
-/** Readiness monitors decoded from Mode 01 PID 01. */
+/**
+ * Readiness monitors decoded from Mode 01 PID 01, the data emissions inspections check.
+ *
+ * A monitor is a self-test the ECU runs during normal driving. "Complete" means it has run since
+ * codes were last cleared; "incomplete" means it hasn't yet, which is normal right after clearing
+ * codes or disconnecting the battery. Spark (petrol) and compression (diesel) engines have
+ * different monitor sets, chosen by bit 3 of byte B.
+ */
 data class Readiness(
     val milOn: Boolean,
     val dtcCount: Int,
@@ -319,6 +359,11 @@ data class Readiness(
     data class Monitor(val name: String, val supported: Boolean, val complete: Boolean)
 
     companion object {
+        /**
+         * Byte A: bit 7 MIL on, bits 0-6 number of stored codes. Byte B: continuous monitors (bits 0-2
+         * supported, bits 4-6 incomplete). Bytes C and D: non-continuous monitors (C supported,
+         * D incomplete).
+         */
         fun decode(d: IntArray): Readiness? {
             if (d.size < 4) return null
             val (a, b, c, e) = d

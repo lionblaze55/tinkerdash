@@ -4,8 +4,17 @@ import dev.tinkerdash.obd.core.data.VehicleProfile
 import kotlin.math.max
 
 /**
- * Drag-strip style timer fed with (time, speed) samples. Crossing times are interpolated
- * between samples, which matters because cars report speed only 5–20 times a second.
+ * Drag-strip style timer fed with (time, speed) samples. Crossing times are interpolated between
+ * samples, which matters because cars report speed only 5-20 times a second: at 150 km/h a 100 ms
+ * sample gap is over 4 m of travel.
+ *
+ * States: WAITING_FOR_STOP (need to see the car stopped) -> READY (stopped, armed) -> RUNNING
+ * (moving; distance integrated with the trapezoid rule) -> DONE (all splits passed). Stopping
+ * during a run resets to waiting. The start time is interpolated to the moment speed crossed
+ * 1 km/h, so a slow first sample doesn't add time.
+ *
+ * Distances come from integrating OBD speed, so the result depends on the speedometer's accuracy;
+ * a 3% speedo error is a 3% distance error.
  */
 class DragTimer(private val splitsM: List<Pair<String, Double>> = DEFAULT_SPLITS) {
     enum class Phase { WAITING_FOR_STOP, READY, RUNNING, DONE }
@@ -49,11 +58,15 @@ class DragTimer(private val splitsM: List<Pair<String, Double>> = DEFAULT_SPLITS
     }
 
     companion object {
+        /** Standard drag strip timing points in metres: 60 ft, 330 ft, 1/8 mile, 1/4 mile. */
         val DEFAULT_SPLITS = listOf("60 ft" to 18.288, "330 ft" to 100.584, "1/8 mile" to 201.168, "1/4 mile" to 402.336)
     }
 }
 
-/** 0–X acceleration timer (0–60 mph, 0–100 km/h ...). */
+/**
+ * 0-X acceleration timer (0-60 mph, 0-100 km/h, ...). Arms when the car is stopped, starts when it
+ * moves, and stops at [targetKmh], with both ends interpolated between samples.
+ */
 class SprintTimer(var targetKmh: Double) {
     var phase = DragTimer.Phase.WAITING_FOR_STOP; private set
     var elapsed = 0.0; private set
@@ -80,7 +93,11 @@ class SprintTimer(var targetKmh: Double) {
     }
 }
 
-/** Braking distance from a starting speed down to a stop. */
+/**
+ * Braking distance from [fromKmh] to a stop. Arms once the car is at least 2 km/h above the start
+ * speed, starts timing as speed drops through it, and finishes below 0.5 km/h. Speeding up again
+ * during the stop, or drifting 20 km/h under the start speed without braking, cancels the run.
+ */
 class BrakeTimer(var fromKmh: Double) {
     enum class Phase { ARMING, ARMED, BRAKING, DONE }
     var phase = Phase.ARMING; private set
@@ -153,7 +170,16 @@ object Dyno {
     }
 }
 
-/** Speed-density airflow for cars without a MAF sensor. */
+/**
+ * Speed-density airflow estimate for cars without a MAF sensor, the same method many ECUs use.
+ * Air mass per minute = (RPM / 2) × displacement × volumetric efficiency × air density, where
+ * density comes from the ideal gas law using manifold pressure and intake temperature
+ * (28.97 g/mol for air, R = 8.314 J/(mol·K)). The /2 is because a four-stroke engine fills each
+ * cylinder once every two revolutions.
+ *
+ * Volumetric efficiency is a profile setting (default 0.85); it varies with RPM in reality, so
+ * treat the result as an estimate. Turbocharged cars are handled naturally because MAP rises.
+ */
 object SpeedDensity {
     fun mafGs(rpm: Double, mapKpa: Double, iatC: Double, p: VehicleProfile): Double {
         val iatK = iatC + 273.15

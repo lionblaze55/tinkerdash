@@ -4,9 +4,14 @@ import dev.tinkerdash.obd.core.obd.Metric
 import dev.tinkerdash.obd.core.obd.Quantity
 
 /**
- * Minimal DBC reader for decoding raw CAN broadcast traffic, e.g. with the MIT-licensed
- * opendbc files from comma.ai. Supports Intel (little-endian) and Motorola (big-endian) signals,
- * signed values, factor/offset and units. Multiplexed signals are skipped.
+ * Minimal DBC reader for decoding raw CAN broadcast traffic, e.g. with the MIT-licensed opendbc
+ * files from comma.ai. Supports Intel (little-endian) and Motorola (big-endian) signals, signed
+ * values, factor/offset and units. Multiplexed signals are skipped, and so are value tables,
+ * comments and attributes (BA_, VAL_, CM_), which aren't needed for decoding.
+ *
+ * Only BO_ (message) and SG_ (signal) lines are read, for example:
+ *     BO_ 464 WHEEL_SPEEDS: 8 VSA
+ *      SG_ WHEEL_SPEED_FL : 7|15@0+ (0.01,0) [0|250] "kph" EON
  */
 class Dbc(val name: String, val messages: Map<Long, Message>) {
 
@@ -26,8 +31,10 @@ class Dbc(val name: String, val messages: Map<Long, Message>) {
         val max: Double,
         val unit: String,
     ) {
+        /** Metric key, e.g. "can.1D0.WHEEL_SPEED_FL". Stable as long as the DBC keeps the id and name. */
         val key: String get() = "can.%X.%s".format(messageId, name)
 
+        /** Physical value from a frame's data bytes, or null if the frame is too short for this signal. */
         fun decode(data: IntArray): Double? {
             if (length <= 0 || length > 64) return null
             var raw = 0L
@@ -52,6 +59,10 @@ class Dbc(val name: String, val messages: Map<Long, Message>) {
             return raw * factor + offset
         }
 
+        /**
+         * Expose the signal as a gauge metric. Uses the DBC's [min, max] range when it's set, otherwise the
+         * signal's full raw range (capped at 16 bits so gauges stay readable).
+         */
         fun metric(): Metric {
             val lo = if (min < max) min else 0.0
             val hi = if (min < max) max else (1 shl minOf(length, 16)) * factor + offset
@@ -60,6 +71,7 @@ class Dbc(val name: String, val messages: Map<Long, Message>) {
         }
     }
 
+    /** Find a signal by its metric key, or null if the key isn't a "can." key from this file. */
     fun signal(key: String): Signal? {
         val parts = key.split('.', limit = 3)
         if (parts.size != 3 || parts[0] != "can") return null
@@ -75,6 +87,7 @@ class Dbc(val name: String, val messages: Map<Long, Message>) {
             """^SG_\s+(\w+)\s*(M|m\d+)?\s*:\s*(\d+)\|(\d+)@([01])([+-])\s*\(\s*([-+0-9.eE]+)\s*,\s*([-+0-9.eE]+)\s*\)\s*\[\s*([-+0-9.eE]*)\s*\|\s*([-+0-9.eE]*)\s*]\s*"([^"]*)"""",
         )
 
+        /** Parse DBC [text]. Never throws; lines it doesn't understand are ignored. */
         fun parse(name: String, text: String): Dbc {
             val msgs = LinkedHashMap<Long, Message>()
             var cur: Message? = null
@@ -112,6 +125,7 @@ class Dbc(val name: String, val messages: Map<Long, Message>) {
 /** A raw frame from the adapter's monitor mode. */
 data class CanFrame(val id: Long, val data: IntArray, val extended: Boolean)
 
+/** Helpers for the adapter's CAN monitor mode (ATMA). */
 object CanMonitor {
     /** "1A0 11 22 33" / "1A0112233" (11-bit) or "18FEF100 ..." (29-bit). */
     fun parse(line: String): CanFrame? {
@@ -127,7 +141,9 @@ object CanMonitor {
 
     /**
      * Hardware filter that lets the wanted IDs through (and as few others as possible), so cheap
-     * adapters don't overflow on a busy bus. Returns (filter, mask) for ATCF/ATCM.
+     * adapters don't overflow on a busy bus. Returns (filter, mask) for ATCF/ATCM: the mask keeps only
+     * the bits that are equal in every wanted id, and the filter is those bits' values. With ids that
+     * differ in many bits the filter gets loose, but it never blocks a wanted id.
      */
     fun filterFor(ids: Collection<Long>, extended: Boolean): Pair<Long, Long>? {
         if (ids.isEmpty()) return null

@@ -1,3 +1,11 @@
+/*
+ * More tab: a menu of the less frequently used screens, each opened as a sub-page.
+ *   - Settings (this file): units, appearance, dashboard mode, recording, phone sensors and connection options.
+ *   - Custom PIDs (this file): list, editor with a live "Test now", Torque-format CSV import and export.
+ *   - Adapter console (this file): send raw commands; polling pauses while it's open. Shows and shares the log.
+ *   - About (this file): version, Ko-fi, links.
+ *   - Vehicles, Alerts, Performance, CAN bus monitor and Automation & sharing live in Tools.kt.
+ */
 package dev.tinkerdash.obd.ui.screens
 
 import android.content.Intent

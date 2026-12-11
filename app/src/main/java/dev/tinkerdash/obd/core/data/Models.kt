@@ -13,12 +13,26 @@ import kotlin.math.abs
 enum class PressureUnit(val label: String) { PSI("psi"), KPA("kPa"), BAR("bar") }
 enum class EconomyUnit(val label: String) { MPG_US("mpg"), MPG_UK("mpg (UK)"), L_100KM("L/100 km"), KM_L("km/L") }
 enum class ThemeMode { SYSTEM, DARK, LIGHT }
+/**
+ * Fuel properties used by calculations: [stoich] is the stoichiometric air/fuel ratio (for AFR
+ * and airflow-based fuel rate) and [densityGL] the density in g/L (to turn grams of fuel into litres).
+ */
 enum class FuelType(val label: String, val stoich: Double, val densityGL: Double) {
     GASOLINE("Gasoline", 14.7, 745.0),
     DIESEL("Diesel", 14.5, 832.0),
     E85("E85", 9.8, 785.0),
 }
 
+/**
+ * Every user setting, persisted in SharedPreferences by Store, one key per field.
+ *
+ * To add a setting: add the field here with a default, write it in Store.update and read it in
+ * Store.loadSettings (with this class's default as the fallback). Users upgrading from an older
+ * version simply get the default, and keep all their other settings.
+ *
+ * Defaults lean towards the US audience most OBD apps target (imperial units, psi, mpg); the user
+ * changes them in Settings › Units.
+ */
 data class AppSettings(
     val imperial: Boolean = true,
     val pressureUnit: PressureUnit = PressureUnit.PSI,
@@ -26,21 +40,33 @@ data class AppSettings(
     val theme: ThemeMode = ThemeMode.DARK,
     // adapter
     val protocol: ObdProtocol = ObdProtocol.AUTO,
+    // ELM ATAT level: 0 off, 1 normal, 2 aggressive. Turn off for clones that drop replies.
     val adaptiveTiming: Int = 1,
+    // Allow several PIDs per request on CAN (only used if the car passes the test at connect).
     val multiPid: Boolean = true,
+    // Address the engine ECU directly (7E0) instead of broadcasting (7DF) when polling.
     val targetEngine: Boolean = true,
+    // Use the ELM response-count suffix so single-PID requests return without waiting for a timeout.
     val fastResponses: Boolean = true,
+    // Double every timeout, for slow clones and some K-line cars.
     val slowAdapter: Boolean = false,
+    // Extra AT commands sent after reset, separated by ; or new lines (e.g. "ATSH7E0;ATCRA7E8").
     val customInit: String = "",
+    // Reconnect automatically when a working link drops (engine cranking, adapter reboot).
     val autoReconnect: Boolean = true,
     // behaviour
+    // Connect to [lastTarget] when the app opens.
     val autoConnect: Boolean = false,
+    // Switch to full-screen dashboard mode as soon as a connection is up.
     val dashboardOnConnect: Boolean = false,
     val keepScreenOn: Boolean = true,
     val recordSessions: Boolean = true,
+    // Mirror dashboard mode horizontally so it reads correctly reflected in the windshield.
     val hudMirror: Boolean = false,
+    // The last adapter connected to, as ConnectTarget.encode(). Used by auto-connect and auto-start.
     val lastTarget: String? = null,
     // vehicle
+    // Id of the VehicleProfile used for calculations.
     val activeProfile: String = "default",
     // phone sensors
     val gpsLogging: Boolean = true,
@@ -54,13 +80,21 @@ data class AppSettings(
     val autoStartDevice: String = "",       // Bluetooth address of the car stereo / hands-free that triggers auto-start
     val autoStartDeviceName: String = "",
     val autoStopOnDisconnect: Boolean = true,
+    // Send live values as a broadcast intent for Tasker and similar apps (see Integrations).
     val broadcastValues: Boolean = false,
+    // If set, POST live values as JSON to this URL every [uploadIntervalS] seconds.
     val uploadUrl: String = "",
     val uploadIntervalS: Int = 5,
+    // Metric keys shown on the home-screen widget (RPM, speed, coolant by default).
     val widgetKeys: List<String> = listOf("01.0C", "01.0D", "01.05"),
 )
 
-/** Per-car settings used for calculations the ECU doesn't report directly. */
+/**
+ * Per-car settings for calculations the ECU doesn't report: engine size and volumetric efficiency
+ * for speed-density airflow, fuel type for AFR and fuel flow, tank size for range, and weight,
+ * drag area (Cd·A) and rolling resistance for the road dyno. Defaults suit a typical mid-size
+ * petrol sedan, so most people only need to set engine size and tank size.
+ */
 data class VehicleProfile(
     val id: String,
     val name: String,
@@ -72,11 +106,17 @@ data class VehicleProfile(
     val weightKg: Double = 1500.0,
     /** Drag coefficient × frontal area (m²), for the dyno. A typical sedan is 0.6–0.7. */
     val cdA: Double = 0.65,
+    /** Tyre rolling resistance coefficient, for the dyno. 0.010-0.015 for car tyres on tarmac. */
     val rollingResistance: Double = 0.015,
     val vin: String = "",
 )
 
-/** A threshold that triggers a sound/spoken warning. Thresholds are canonical units. */
+/**
+ * A threshold that triggers a sound and/or spoken warning. [threshold] is in canonical units
+ * (°C, km/h, kPa...), so changing display units never changes when an alert fires.
+ * [above] = true fires when the value rises to the threshold, false when it falls to it
+ * (e.g. battery voltage below 12 V).
+ */
 data class AlertRule(
     val id: String,
     val key: String,
@@ -85,6 +125,11 @@ data class AlertRule(
     val enabled: Boolean = true,
 )
 
+/**
+ * A user-defined PID. [request] is the hex request without spaces ("221940"), [header] an optional
+ * CAN header to send it to ("7E0", "7E1"...), and [equation] a Torque-style formula evaluated by
+ * Expression. Values are shown in [unit] as-is; no unit conversion is applied to custom PIDs.
+ */
 data class CustomPid(
     val id: String,
     val name: String,
@@ -101,8 +146,10 @@ data class CustomPid(
     fun metric() = Metric(key, name, short.ifBlank { name.take(10) }, Quantity.NONE, min, max, decimals, unitLabel = unit, category = "Custom")
 }
 
+/** How a dashboard tile draws its value. */
 enum class TileStyle(val label: String) { DIAL("Dial"), BAR("Bar"), DIGITAL("Digital"), GRAPH("Graph") }
 
+/** One gauge on a dashboard page. [wide] tiles span two columns. */
 data class Tile(
     val id: String,
     val key: String,
@@ -113,9 +160,13 @@ data class Tile(
     val alarm: Double? = null,
 )
 
+/** A swipeable dashboard page. */
 data class DashPage(val id: String, val name: String, val tiles: List<Tile>)
 
-/** Everything a gauge can show, resolved at runtime against what the car supports. */
+/**
+ * Everything a gauge can show (standard PIDs, calculated values, custom PIDs and DBC signals),
+ * looked up by key and filtered against what the connected car supports.
+ */
 object MetricCatalog {
     fun all(custom: List<CustomPid>, dbc: Dbc? = null): List<Metric> =
         Pids.ALL.map { it.metric() } + Calculated.ALL + custom.map { it.metric() } + (dbc?.allSignals?.map { it.metric() } ?: emptyList())
@@ -146,7 +197,10 @@ object MetricCatalog {
     }
 }
 
-/** Converts canonical metric values for display and formats them. */
+/**
+ * Converts canonical metric values to the user's display units and formats them. This is the only
+ * place unit conversion happens. Missing or NaN values format as "—".
+ */
 class UnitFormatter(val s: AppSettings) {
 
     fun unit(m: Metric): String = m.unitLabel ?: unit(m.quantity)
@@ -194,6 +248,10 @@ class UnitFormatter(val s: AppSettings) {
         else -> v
     }
 
+    /**
+     * Fuel economy is stored as L/100 km. mpg = 235.215 / L/100 km (US) or 282.481 (UK). Capped at 99.9 for
+     * coasting.
+     */
     private fun economy(l100: Double): Double = when (s.economyUnit) {
         EconomyUnit.L_100KM -> l100
         EconomyUnit.MPG_US -> if (l100 > 0.01) 235.215 / l100 else 99.9

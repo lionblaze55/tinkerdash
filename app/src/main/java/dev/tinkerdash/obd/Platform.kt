@@ -46,9 +46,13 @@ import java.util.Locale
 // ====================================================================== GPS + accelerometer
 
 /**
- * Phone sensors that feed the same pipeline as the car: GPS speed/altitude (and the route for
- * the log map) and a G-meter from the accelerometer. Runs while an adapter is connected or a
- * screen asks for it (performance timers).
+ * Phone sensors that feed the same pipeline as the car: GPS speed and altitude (plus the route,
+ * recorded as gps.lat/gps.lon for the log map) and a G-meter from the accelerometer.
+ *
+ * Reference counted: anything that needs the sensors calls [acquire] with its own name and
+ * [release] when done (the service while connected, the performance screen while open), and the
+ * sensors run only while at least one user remains. That keeps GPS off, and the battery happy,
+ * when nobody needs it.
  */
 class PhoneSensors(private val app: TinkerdashApp) : LocationListener, SensorEventListener {
     private val lm = app.getSystemService(Context.LOCATION_SERVICE) as LocationManager
@@ -72,6 +76,7 @@ class PhoneSensors(private val app: TinkerdashApp) : LocationListener, SensorEve
     @Synchronized fun acquire(who: String) { users += who; update() }
     @Synchronized fun release(who: String) { users -= who; update() }
 
+    /** Start or stop GPS and the accelerometer to match current users, settings and permissions. */
     @SuppressLint("MissingPermission")
     @Synchronized fun update() {
         val s = app.store.settings.value
@@ -99,7 +104,10 @@ class PhoneSensors(private val app: TinkerdashApp) : LocationListener, SensorEve
         }
     }
 
-    /** Treat the current reading as zero (car stationary on level ground). */
+    /**
+     * Treat the current reading as zero (car stationary on level ground). Corrects for a phone mount
+     * that isn't perfectly upright.
+     */
     fun calibrate() { zeroLong = smoothLong + zeroLong; zeroLat = smoothLat + zeroLat }
 
     override fun onLocationChanged(l: Location) {
@@ -115,6 +123,11 @@ class PhoneSensors(private val app: TinkerdashApp) : LocationListener, SensorEve
     override fun onProviderEnabled(provider: String) {}
     override fun onProviderDisabled(provider: String) {}
 
+    /**
+     * Turn raw acceleration into longitudinal and lateral g. We prefer the linear-acceleration sensor
+     * (gravity already removed); otherwise a low-pass filter estimates gravity. Values are smoothed
+     * and published at most 10 times a second.
+     */
     override fun onSensorChanged(e: SensorEvent) {
         val a = if (hasLinear) e.values.copyOf() else {
             // Remove gravity with a low-pass filter when there's no linear-acceleration sensor.
@@ -142,7 +155,11 @@ class PhoneSensors(private val app: TinkerdashApp) : LocationListener, SensorEve
 
 // ====================================================================== alerts
 
-/** Plays a tone and/or speaks when an alert threshold is crossed. */
+/**
+ * Plays a tone and/or speaks when an alert threshold is crossed, e.g. "Coolant temperature high,
+ * 232 degrees". Text-to-speech is created on the first alert, not at startup, so it costs nothing
+ * for people who never set an alert.
+ */
 class AlertPlayer(private val app: TinkerdashApp) {
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -154,6 +171,7 @@ class AlertPlayer(private val app: TinkerdashApp) {
         }
     }
 
+    /** The spoken text for an alert. Unit symbols are replaced with words so TTS reads them naturally. */
     fun describe(e: AlertEvent): String {
         val s = app.store.settings.value
         val fmt = UnitFormatter(s)
@@ -188,9 +206,12 @@ class AlertPlayer(private val app: TinkerdashApp) {
 // ====================================================================== auto start
 
 /**
- * When the car's own Bluetooth (stereo or hands-free) connects, start talking to the OBD
- * adapter; when it disconnects, stop and save the log. OBD dongles never connect to the phone
- * by themselves, so the car's stereo is the reliable "I'm in the car" signal.
+ * When the car's own Bluetooth (stereo or hands-free) connects, start talking to the OBD adapter;
+ * when it disconnects, stop and save the log. OBD dongles never connect to the phone by
+ * themselves, so the car's stereo is the reliable "I'm in the car" signal.
+ *
+ * Registered in the manifest for ACL_CONNECTED/ACL_DISCONNECTED, so it works even when the app
+ * isn't running. It connects to the last adapter used (settings.lastTarget).
  */
 class AutoStartReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -219,6 +240,7 @@ class AutoStartReceiver : BroadcastReceiver() {
 
 // ====================================================================== widget
 
+/** Home-screen widget showing three live values (Settings › Automation chooses which). */
 class LiveWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, mgr: AppWidgetManager, ids: IntArray) {
         (context.applicationContext as? TinkerdashApp)?.let { Integrations.renderWidgets(it) }
@@ -227,6 +249,18 @@ class LiveWidget : AppWidgetProvider() {
 
 // ====================================================================== broadcast, upload, widget refresh
 
+/**
+ * Ways for other apps to use Tinkerdash's live data:
+ *
+ * Broadcast (for Tasker, Automate, MacroDroid...): once a second while connected, if enabled,
+ * an intent with action [ACTION_LIVE] is broadcast. Extras: "state" ("connected"), "vehicle"
+ * (profile name), and one Double extra per live value, keyed by metric key ("01.0C" RPM,
+ * "01.0D" speed, "calc.boost"...) in canonical units (km/h, °C, kPa).
+ *
+ * HTTP upload: every N seconds while connected, POST application/json to the user's URL:
+ *     {"time": 1765465200000, "vehicle": "My car", "vin": "...", "values": {"01.0C": 2450, ...}}
+ * Failed uploads back off (up to 6× the interval) so a dead server doesn't drain the battery.
+ */
 object Integrations {
     const val ACTION_LIVE = "dev.tinkerdash.obd.LIVE_DATA"
 
@@ -270,6 +304,7 @@ object Integrations {
         }
     }
 
+    /** POST [json] to [url]. True for a 2xx response; any error counts as a failure. */
     private fun post(url: String, json: String): Boolean = runCatching {
         val c = URL(url).openConnection() as HttpURLConnection
         c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 5_000; c.readTimeout = 5_000
@@ -280,6 +315,7 @@ object Integrations {
         ok
     }.getOrDefault(false)
 
+    /** Redraw every placed widget with the latest values. Tapping the widget opens the app. */
     fun renderWidgets(app: TinkerdashApp) {
         val mgr = AppWidgetManager.getInstance(app)
         val ids = mgr.getAppWidgetIds(ComponentName(app, LiveWidget::class.java))

@@ -1,3 +1,11 @@
+/*
+ * Gauge drawing, all done with Compose Canvas (no images), so gauges scale to any size and theme.
+ *   - GaugeTile picks the style for a dashboard tile: DialGauge, BarGauge, DigitalGauge or GraphGauge.
+ *   - Sparkline and LineChart draw history; LineChart supports several series and a cursor.
+ *   - niceTicks/tickLabel choose round axis labels (0, 25, 50... rather than 0, 23.7, 47.4...).
+ * Colours come from LocalGauge (theme/Theme.kt): accent normally, amber over the warning
+ * threshold, red over the alarm threshold.
+ */
 package dev.tinkerdash.obd.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState

@@ -1,3 +1,9 @@
+/*
+ * End-to-end tests: ObdSession driven against the DemoTransport simulator with realistic timing
+ * off, covering adapter init, protocol detection (including the fallback search when a forced
+ * protocol is wrong), PID discovery, polling, trouble codes, VIN and custom PIDs on both the CAN
+ * and K-line simulated cars.
+ */
 package dev.tinkerdash.obd
 
 import dev.tinkerdash.obd.core.elm.ElmConnection

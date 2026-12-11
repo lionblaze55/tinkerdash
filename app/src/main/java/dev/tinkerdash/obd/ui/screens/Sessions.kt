@@ -1,3 +1,12 @@
+/*
+ * Logs tab and the drive viewer.
+ *
+ * The list shows every recorded drive with distance, duration and top speed. Opening one shows:
+ * graphs of any logged sensors on a shared time axis (tap or drag to read values at a moment), the
+ * GPS route coloured by a chosen sensor (low to high: blue, amber, red), a summary, CSV export
+ * (wide format, display units, 4 rows per second) and replay through the live dashboard at 1x or
+ * 4x.
+ */
 package dev.tinkerdash.obd.ui.screens
 
 import android.content.Intent

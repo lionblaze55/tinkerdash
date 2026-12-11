@@ -1,3 +1,9 @@
+/*
+ * Unit tests for ResponseParser, DTC formatting, readiness decoding and the equation language.
+ * Each test feeds a raw adapter output sample (real shapes from the ELM327 datasheet, OBDLink and
+ * PIC18 clones) and checks the decoded result. When a user reports an adapter that prints
+ * something unexpected, add its raw output here as a new test before fixing the parser.
+ */
 package dev.tinkerdash.obd
 
 import dev.tinkerdash.obd.core.obd.Dtc

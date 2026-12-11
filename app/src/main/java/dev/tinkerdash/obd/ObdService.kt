@@ -13,6 +13,11 @@ import androidx.core.app.ServiceCompat
 /**
  * Keeps the process (and the adapter link) alive while connected, so logging continues with the
  * screen off and Android doesn't kill the connection when you switch to navigation.
+ *
+ * It does no work itself; the connection lives in ObdManager. The service only provides the
+ * foreground notification Android requires, declared as connectedDevice (plus location when GPS
+ * logging is allowed, so the route keeps recording in the background), and a partial wake lock
+ * capped at 6 hours so a forgotten connection can't drain the battery forever.
  */
 class ObdService : Service() {
     private var wake: PowerManager.WakeLock? = null

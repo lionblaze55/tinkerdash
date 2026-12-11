@@ -55,8 +55,17 @@ import dev.tinkerdash.obd.ui.screens.SessionsScreen
 import dev.tinkerdash.obd.ui.theme.LocalGauge
 import java.util.Locale
 
+/** Bottom navigation tabs, in display order. */
 enum class Tab(val label: String) { DASH("Dashboard"), LIVE("Live data"), DIAG("Diagnose"), LOGS("Logs"), MORE("More") }
 
+/**
+ * Top of the Compose UI: the top bar with connection status, the five bottom-navigation tabs,
+ * the connect sheet, the alert banner, and full-screen dashboard mode (which replaces everything
+ * else and hides the system bars via [onImmersive]).
+ *
+ * The initial* parameters open the UI in a particular state. The app itself only uses the
+ * defaults; ScreenshotTest uses them to render each screen without simulating taps.
+ */
 @Composable
 fun TinkerdashRoot(
     app: TinkerdashApp, onImmersive: (Boolean) -> Unit, initialTab: Tab = Tab.DASH, initialDrive: Boolean = false,
@@ -127,6 +136,9 @@ fun TinkerdashRoot(
     if (showConnect) ConnectSheet(app, onDismiss = { showConnect = false })
 }
 
+/**
+ * App bar: title, a status dot (green connected, amber connecting, red failed) and the adapter name. Tapping it opens the connect sheet.
+ */
 @Composable
 private fun TopBar(app: TinkerdashApp, state: ConnState, onConnectClick: () -> Unit) {
     val g = LocalGauge.current

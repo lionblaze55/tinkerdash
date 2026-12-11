@@ -1,3 +1,11 @@
+/*
+ * Connect sheet: pick an adapter and watch the connection come up.
+ *
+ * Sections, top to bottom: current status (with the init step while connecting, or the error and
+ * a retry button if it failed), paired Bluetooth Classic devices, a live BLE scan, Wi-Fi, and the
+ * three simulators. Devices whose names look like OBD adapters (OBD, ELM, Vgate, vLinker...)
+ * are listed first.
+ */
 package dev.tinkerdash.obd.ui.screens
 
 import android.Manifest
@@ -63,8 +71,10 @@ import dev.tinkerdash.obd.ui.components.StatusDot
 import dev.tinkerdash.obd.ui.theme.LocalGauge
 import kotlinx.coroutines.delay
 
+/** A Bluetooth device in the list. [obd] is true when the name looks like an OBD adapter. */
 private data class Device(val name: String, val address: String, val ble: Boolean, val obd: Boolean)
 
+/** Android 12+ needs BLUETOOTH_SCAN and BLUETOOTH_CONNECT; older versions need location for BLE scans. */
 private fun btPermissions(): Array<String> =
     if (Build.VERSION.SDK_INT >= 31) arrayOf(Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_SCAN)
     else arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
@@ -72,6 +82,7 @@ private fun btPermissions(): Array<String> =
 private fun hasAll(ctx: Context, perms: Array<String>) =
     perms.all { ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED }
 
+/** The bottom sheet opened from the top bar or any "Connect" button. */
 @SuppressLint("MissingPermission")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -219,6 +230,9 @@ fun ConnectSheet(app: TinkerdashApp, onDismiss: () -> Unit) {
     }
 }
 
+/**
+ * Connection status card: progress while connecting, adapter and protocol when connected, the reason when it failed.
+ */
 @Composable
 private fun StatusPanel(app: TinkerdashApp, state: ConnState) {
     val g = LocalGauge.current
@@ -297,6 +311,7 @@ private fun DeviceRow(d: Device, onClick: () -> Unit) {
     }
 }
 
+/** Host and port for Wi-Fi adapters, defaulting to the common 192.168.0.10:35000. */
 @Composable
 private fun WifiPanel(onConnect: (String, Int) -> Unit) {
     var host by remember { mutableStateOf("192.168.0.10") }

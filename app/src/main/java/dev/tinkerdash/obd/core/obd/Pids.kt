@@ -1,6 +1,10 @@
 package dev.tinkerdash.obd.core.obd
 
-/** Physical quantity; values are always stored in the canonical (metric) unit noted here. */
+/**
+ * Physical quantity of a value. Values are always stored in the canonical (metric) unit noted next
+ * to each entry; UnitFormatter converts to the user's units only for display, so logs, alerts and
+ * exports never have to care about unit settings.
+ */
 enum class Quantity {
     NONE,        // unitless / custom label
     PERCENT,     // %
@@ -29,7 +33,16 @@ enum class Quantity {
 
 /**
  * Anything that can sit on a gauge: a standard PID, a calculated value, an adapter reading,
- * a trip figure or a user-defined PID. [pids] are the Mode 01 PIDs that must be polled for it.
+ * a phone sensor, a trip figure or a user-defined PID.
+ *
+ * [key] is the stable id used everywhere (dashboards, alerts, recordings, broadcasts), so never
+ * change an existing key: saved layouts and logs refer to it. Conventions:
+ * "01.0C" standard Mode 01 PIDs, "calc.*" calculated, "trip.*" trip computer, "gps.*"/"accel.*"
+ * phone sensors, "adapter.*" adapter readings, "j1939.*" truck values, "can.*" DBC signals,
+ * "custom.*" user PIDs.
+ *
+ * [min]/[max] are the default gauge range in canonical units, [pids] the Mode 01 PIDs needed to
+ * compute it, and [slow] marks values that change slowly enough to poll less often.
  */
 data class Metric(
     val key: String,
@@ -45,6 +58,11 @@ data class Metric(
     val category: String = "Engine",
 )
 
+/**
+ * A standard SAE J1979 Mode 01 PID: how to decode its data bytes into a value in canonical units.
+ * [decode] receives only the data bytes (A, B, C... in the standard's notation), never the
+ * service or PID bytes.
+ */
 class PidDef(
     val pid: Int,
     val name: String,
@@ -61,12 +79,26 @@ class PidDef(
     fun metric() = Metric(key, name, short, quantity, min, max, decimals, setOf(pid), slow = slow, category = category)
 }
 
+/**
+ * The table of standard Mode 01 PIDs Tinkerdash knows how to decode.
+ *
+ * To add a PID:
+ *  1. Add its data length to [LENGTHS] (required so multi-PID replies can be split; a PID with
+ *     an unknown length is always requested on its own).
+ *  2. Add a [PidDef] to [ALL] with its formula from SAE J1979 / ISO 15031-5.
+ *  3. Add a case to ParserTest if the formula is anything more than a simple scale and offset.
+ * The wiki's sensor reference page is generated from this file (tools/gen_sensor_reference.py).
+ */
 object Pids {
+    // Helpers named after the standard's byte letters: A = first data byte, AB = A*256+B, CD = C*256+D.
     private fun a(d: IntArray) = d[0].toDouble()
     private fun ab(d: IntArray) = (d[0] * 256 + d[1]).toDouble()
     private fun cd(d: IntArray) = (d[2] * 256 + d[3]).toDouble()
 
-    /** Data byte counts for SAE J1979 Mode 01 PIDs; needed to split multi-PID replies. */
+    /**
+     * Data byte counts for SAE J1979 Mode 01 PIDs. A multi-PID reply is one long byte string
+     * (41 0C 1A F8 0D 32 ...), so without these lengths we couldn't tell where one PID ends.
+     */
     private val LENGTHS: Map<Int, Int> = buildMap {
         put(0x00, 4); put(0x01, 4); put(0x02, 2); put(0x03, 2)
         for (p in 0x04..0x11) put(p, 1)
@@ -91,8 +123,10 @@ object Pids {
         put(0x80, 4); put(0x84, 1); put(0x8D, 1); put(0x8E, 1); put(0x9D, 4); put(0xA0, 4); put(0xA2, 2); put(0xA4, 4); put(0xA6, 4); put(0xC0, 4)
     }
 
+    /** Number of data bytes PID [pid] returns, or null if we don't know it. */
     fun dataLength(pid: Int): Int? = LENGTHS[pid]
 
+    /** Decoders. Ranges are typical gauge ranges, not the PID's full encodable range. */
     val ALL: List<PidDef> = buildList {
         add(PidDef(0x04, "Calculated engine load", "Load", Quantity.PERCENT, 0.0, 100.0, 0) { a(it) * 100 / 255 })
         add(PidDef(0x05, "Coolant temperature", "Coolant", Quantity.TEMPERATURE, 40.0, 130.0, 0, slow = true, category = "Temperatures") { a(it) - 40 })
@@ -172,10 +206,14 @@ object Pids {
         })
     }
 
+    /** Lookup by PID number, used when decoding replies. */
     val byPid: Map<Int, PidDef> = ALL.associateBy { it.pid }
 }
 
-/** Calculated values, adapter readings and trip figures. */
+/**
+ * Values that aren't a single standard PID: calculated in ObdManager.derive, read from the adapter,
+ * measured by the phone (GPS, accelerometer) or decoded from J1939 broadcasts.
+ */
 object Calculated {
     val BOOST = Metric("calc.boost", "Boost / vacuum", "Boost", Quantity.PRESSURE, -100.0, 200.0, 1, setOf(0x0B), category = "Calculated")
     val FUEL_RATE = Metric("calc.fuelrate", "Fuel flow", "Fuel flow", Quantity.FUEL_RATE, 0.0, 40.0, 2, category = "Calculated")

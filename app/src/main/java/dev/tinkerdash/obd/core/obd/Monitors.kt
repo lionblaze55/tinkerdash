@@ -15,6 +15,7 @@ data class TestResult(
     val max: Double?,
     val unit: String,
 ) {
+    /** A test passes when its value is within its limits. A missing limit means that side isn't checked. */
     val passed: Boolean get() = (min == null || value >= min) && (max == null || value <= max)
 }
 
@@ -23,6 +24,10 @@ object Monitors {
     /** Unit and Scaling IDs (UASID): scale, offset, unit, signed. */
     private data class Scaling(val scale: Double, val offset: Double, val unit: String, val signed: Boolean = false)
 
+    /**
+     * Unit and Scaling IDs from SAE J1979 appendix E. Every Mode 06 test names one of these to say
+     * how its raw 16-bit value converts to a physical value. IDs 0x80 and up are the signed versions.
+     */
     private val UAS: Map<Int, Scaling> = buildMap {
         put(0x01, Scaling(1.0, 0.0, "")); put(0x02, Scaling(0.1, 0.0, "")); put(0x03, Scaling(0.01, 0.0, ""))
         put(0x04, Scaling(0.001, 0.0, "")); put(0x05, Scaling(0.0000305, 0.0, "")); put(0x06, Scaling(0.000305, 0.0, ""))
@@ -56,6 +61,7 @@ object Monitors {
         put(0xFC, Scaling(0.01, 0.0, "kPa", true)); put(0xFD, Scaling(0.001, 0.0, "kPa", true)); put(0xFE, Scaling(0.25, 0.0, "Pa", true))
     }
 
+    /** Name of a Mode 06 monitor ID (which system the tests belong to), from SAE J1979 appendix D. */
     fun midName(mid: Int): String = when (mid) {
         in 0x01..0x10 -> "O2 sensor · ${o2Name(mid - 0x01)}"
         0x21 -> "Catalyst · bank 1"; 0x22 -> "Catalyst · bank 2"; 0x23 -> "Catalyst · bank 3"; 0x24 -> "Catalyst · bank 4"
@@ -76,6 +82,10 @@ object Monitors {
 
     private fun o2Name(i: Int): String = "bank ${i / 4 + 1} sensor ${i % 4 + 1}"
 
+    /**
+     * Name of a test within a monitor. Only the common standard test IDs have names; manufacturer tests show
+     * as "Test xx".
+     */
     fun tidName(mid: Int, tid: Int): String = when {
         mid in 0xA1..0xAD && tid == 0x0B -> "Misfires, average of last 10 drives"
         mid in 0xA1..0xAD && tid == 0x0C -> "Misfires, current/last drive"
@@ -89,6 +99,7 @@ object Monitors {
         else -> "Test %02X".format(tid)
     }
 
+    /** Apply a UASID to a raw value. Unknown UASIDs fall back to the raw number with no unit. */
     private fun scaled(raw: Int, uas: Int): Pair<Double, String> {
         val sc = UAS[uas] ?: return raw.toDouble() to ""
         val v = if (sc.signed && raw > 32767) raw - 65536 else raw
@@ -142,6 +153,10 @@ object Monitors {
 
     // ---------------------------------------------------------------- Mode 09 extras
 
+    /**
+     * Counter names for in-use performance tracking on spark-ignition engines, in the order they
+     * appear in the 09 08 reply. Diesels use 09 0B with a different list, which isn't decoded yet.
+     */
     private val IPT_SPARK = listOf(
         "OBD monitoring conditions", "Ignition cycles", "Catalyst B1 completed", "Catalyst B1 conditions",
         "Catalyst B2 completed", "Catalyst B2 conditions", "O2 sensor B1 completed", "O2 sensor B1 conditions",
@@ -150,6 +165,11 @@ object Monitors {
         "Secondary O2 B1 completed", "Secondary O2 B1 conditions", "Secondary O2 B2 completed", "Secondary O2 B2 conditions",
     )
 
+    /**
+     * One monitor's in-use performance counters. [completed] is how many times the monitor ran to
+     * completion; [conditions] how many drives met the conditions for it to run. Regulators expect
+     * the ratio to stay above roughly 0.1 to 0.336 depending on the monitor.
+     */
     data class Ipt(val name: String, val completed: Int, val conditions: Int) {
         val ratio: Double get() = if (conditions == 0) 0.0 else completed.toDouble() / conditions
     }

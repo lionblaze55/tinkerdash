@@ -1,3 +1,8 @@
+/*
+ * The GPS route of a recorded drive on an OpenStreetMap map (osmdroid), coloured by a sensor
+ * value. Requires the OSM attribution shown on the map; tiles are fetched from the OSM tile
+ * servers under their usage policy.
+ */
 package dev.tinkerdash.obd.ui.components
 
 import android.graphics.Paint

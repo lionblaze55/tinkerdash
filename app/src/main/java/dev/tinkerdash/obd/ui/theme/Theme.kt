@@ -1,3 +1,8 @@
+/*
+ * Colours and type. Dark theme is the default because the app is mostly used in a car at night;
+ * dashboard mode always uses pure black so OLED screens switch pixels off. GaugeColors
+ * (LocalGauge) holds the semantic colours gauges use: accent, good, warn, alarm, track and text.
+ */
 package dev.tinkerdash.obd.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme

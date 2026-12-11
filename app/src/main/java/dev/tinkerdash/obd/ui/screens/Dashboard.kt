@@ -1,3 +1,11 @@
+/*
+ * Dashboard tab, the tile editor, and full-screen dashboard mode.
+ *
+ * Pages of tiles in a grid (two columns, four in landscape). Tap the pencil to edit: tap a tile to change it, "+ Page"
+ * to add a page, tap the current page's chip to rename it. Long-pressing a tile edits it without
+ * entering edit mode. Only the visible page is subscribed, so the car is polled only for what's
+ * on screen.
+ */
 package dev.tinkerdash.obd.ui.screens
 
 import android.content.res.Configuration
@@ -92,6 +100,11 @@ import kotlinx.coroutines.delay
 import java.util.Locale
 
 /** Resolves a tile into a renderable gauge model against current values. */
+/**
+ * Build the GaugeModel for one tile: metric, display range, current value and history in display
+ * units, and the warn/alarm level. Null if the tile's metric no longer exists (e.g. a deleted
+ * custom PID).
+ */
 @Composable
 private fun rememberModel(app: TinkerdashApp, tile: Tile, values: Map<String, Double>, fmt: UnitFormatter): GaugeModel? {
     val custom by app.store.customPids.collectAsState()
@@ -103,6 +116,7 @@ private fun rememberModel(app: TinkerdashApp, tile: Tile, values: Map<String, Do
     )
 }
 
+/** Tell ObdManager which keys [pages] show, and unsubscribe when this leaves the screen. */
 @Composable
 private fun SubscribePages(app: TinkerdashApp, owner: String, pages: List<DashPage>) {
     val keys = remember(pages) { pages.flatMap { p -> p.tiles.map { it.key } }.toSet() }
@@ -250,6 +264,11 @@ fun DashboardScreen(app: TinkerdashApp, onDriveMode: () -> Unit) {
 
 // ------------------------------------------------------------------ tile editor
 
+/**
+ * Dialog for one tile: which sensor (searchable, with sensors the car doesn't report marked),
+ * style (dial, bar, digital, graph), width, and warning/alarm thresholds entered in display units
+ * and stored in canonical units.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TileEditor(
@@ -360,6 +379,11 @@ fun TileEditor(
 
 // ------------------------------------------------------------------ dashboard (drive) mode
 
+/**
+ * Full-screen dashboard mode: black background, swipe between pages, tap to show the overlay
+ * (page dots, HUD toggle, Exit), which hides itself again after a few seconds. HUD mirrors the
+ * whole pager horizontally so it reads correctly reflected in the windshield.
+ */
 @Composable
 fun DriveMode(app: TinkerdashApp, onExit: () -> Unit, onConnect: () -> Unit) {
     val pages by app.store.pages.collectAsState()
@@ -429,7 +453,11 @@ private fun OverlayButton(text: String, onClick: () -> Unit) {
     ) { Text(text, color = Color(0xFFECEEF1), fontSize = 14.sp, fontWeight = FontWeight.Medium) }
 }
 
-/** Fills the screen with the page's tiles in equal rows; wide tiles take two cells. */
+/**
+ * One page in dashboard mode. Fills the screen with the page's tiles in equal rows; wide tiles
+ * take two cells. Portrait uses two columns (one for a page of two or fewer). Landscape fits up
+ * to four tiles per row and balances the rows, so six tiles become 3+3 rather than 4+2.
+ */
 @Composable
 private fun DrivePage(app: TinkerdashApp, page: DashPage, values: Map<String, Double>, fmt: UnitFormatter, landscape: Boolean) {
     val n = page.tiles.sumOf { if (it.wide) 2 else 1 }

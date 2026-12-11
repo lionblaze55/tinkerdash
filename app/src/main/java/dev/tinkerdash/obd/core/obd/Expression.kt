@@ -1,29 +1,46 @@
 package dev.tinkerdash.obd.core.obd
 
 /**
- * Torque-compatible equations for custom PIDs, so equations from the community PID lists can be
+ * Torque-compatible equations for custom PIDs, so equations from community PID lists can be
  * pasted straight in.
  *
  * Variables: A, B, C ... Z, then AA, AB ... for the data bytes after the echoed service/PID.
- * Operators: + - * / % & | ^ << >> and parentheses, unary minus.
- * Bit test: {A:7} is bit 7 of A (0 or 1).
- * Functions: signed(x) (8-bit two's complement), signed16(x), abs, min, max, sqrt, pow, round, floor, ceil.
+ * For "221940" (service 22, PID 1940) a reply of 62 19 40 0A 3F gives A = 0x0A, B = 0x3F.
+ * Variable names must be upper case.
+ * Operators, lowest precedence first: |  ^ (xor)  &  << >>  + -  * / %  unary -.
+ * Note that ^ is bitwise xor, not a power; use pow(x, y).
+ * Bit test: {A:7} is bit 7 of A (0 or 1). Any expression works inside: {A*256+B:12}.
+ * Numbers: decimal (2.5) or hex (0x1F).
+ * Functions: signed(x) (8-bit two's complement), signed16/int16(x), int32(x), abs, min, max,
+ * sqrt, pow, round, floor, ceil.
+ * Division by zero gives NaN (shown as "—") rather than an error.
+ *
+ * Implemented as a small recursive-descent parser that builds a tree once; [eval] is then cheap
+ * enough to run on every poll.
  */
 class Expression private constructor(private val root: Node) {
 
+    /** Evaluate against the reply's data bytes. Throws if the equation needs a byte the reply didn't have. */
     fun eval(bytes: IntArray): Double = root.eval(bytes)
 
     companion object {
+        /** Parse [src] or throw IllegalArgumentException with a message suitable for showing to the user. */
         fun parse(src: String): Expression = Expression(Parser(src).parseAll())
 
+        /**
+         * Null if [src] is a valid equation, otherwise the error message. Used by the custom PID editor as
+         * you type.
+         */
         fun validate(src: String): String? = try { parse(src).eval(IntArray(64) { 1 }); null } catch (e: Exception) { e.message ?: "Invalid equation" }
 
+        /** Byte position for a variable name: A..Z = 0..25, AA..AZ = 26..51, BA.. = 52... */
         fun byteIndex(name: String): Int {
             // A..Z = 0..25, AA..AZ = 26..51, BA.. = 52..
             return if (name.length == 1) name[0] - 'A' else (name[0] - 'A' + 1) * 26 + (name[1] - 'A')
         }
     }
 
+    // Expression tree nodes.
     private sealed interface Node { fun eval(b: IntArray): Double }
     private class Num(val v: Double) : Node { override fun eval(b: IntArray) = v }
     private class Var(val idx: Int, val name: String) : Node {
@@ -73,6 +90,11 @@ class Expression private constructor(private val root: Node) {
         }
     }
 
+    /**
+     * Recursive descent, one function per precedence level from [parseOr] (lowest) down to
+     * [parseAtom]. Each level parses the next-higher level, then loops while its operator follows,
+     * which makes every binary operator left-associative.
+     */
     private class Parser(private val s: String) {
         private var i = 0
 

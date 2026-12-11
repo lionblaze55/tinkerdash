@@ -7,7 +7,11 @@ import java.util.Date
 import java.util.Locale
 import java.util.Properties
 
-/** Fixed-size ring buffer of (time, value) samples for sparklines and live graphs. */
+/**
+ * Fixed-size ring buffer of (time, value) samples for sparklines and live graphs. 900 samples is
+ * about a minute at typical poll rates. Primitive arrays and no allocation per sample, because
+ * every live value is added here on every poll.
+ */
 class History(private val capacity: Int = 900) {
     private val t = LongArray(capacity)
     private val v = FloatArray(capacity)
@@ -37,6 +41,7 @@ class History(private val capacity: Int = 900) {
     @Synchronized fun clear() { head = 0; size = 0 }
 }
 
+/** The metadata of one recorded drive, shown in the Logs list. Distances in km, fuel in litres. */
 data class SessionSummary(
     val id: String,
     val start: Long,
@@ -53,16 +58,24 @@ data class SessionSummary(
     val title: String get() = SimpleDateFormat("EEE d MMM · HH:mm", Locale.getDefault()).format(Date(start))
 }
 
+/** A loaded recording: every key's samples as (milliseconds since start, value) arrays. */
 class SessionData(val summary: SessionSummary, val series: Map<String, Pair<LongArray, FloatArray>>)
 
 /**
- * Drive recordings. Each session is a compact long-format CSV (`t_ms,key,value`) plus a small
- * properties file with the summary. Long format means the set of logged sensors can change
- * mid-drive (switching dashboard pages) without breaking anything; export flattens it.
+ * Drive recordings, stored in the app's private files folder (filesDir/sessions).
+ *
+ * Each session is two files named after its start time (e.g. 20261211-153000):
+ *  - <id>.csv: long-format samples, one per line: `t_ms,key,value` where t_ms is milliseconds
+ *    since the start and value is in canonical units. Long format means the set of logged values
+ *    can change mid-drive (switching dashboard pages) without breaking anything.
+ *  - <id>.properties: summary (start, duration, distance, fuel, max speed, VIN, adapter,
+ *    protocol and the list of keys). Rewritten every few seconds while recording, so a crash or
+ *    force-stop still leaves a usable log.
  */
 class SessionStore(private val dir: File) {
     init { dir.mkdirs() }
 
+    /** Writes one session. Thread-safe: values arrive from the poll loop and the phone sensors. */
     inner class Recorder internal constructor(val id: String, private val start: Long) {
         private val data = File(dir, "$id.csv")
         private val writer: BufferedWriter = data.bufferedWriter()
@@ -88,6 +101,10 @@ class SessionStore(private val dir: File) {
             if (now - lastFlush > 3_000) { writer.flush(); lastFlush = now; writeMeta(now) }
         }
 
+        /**
+         * Close the recording. Sessions under 15 seconds or with no data are deleted, so a quick
+         * connect/disconnect doesn't leave clutter.
+         */
         @Synchronized fun finish(): SessionSummary? {
             if (closed) return null
             closed = true
@@ -116,12 +133,14 @@ class SessionStore(private val dir: File) {
         }
     }
 
+    /** Start a new recording, named after the current time. */
     fun startRecording(): Recorder {
         val now = System.currentTimeMillis()
         val id = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date(now))
         return Recorder(id, now)
     }
 
+    /** All recordings, newest first. */
     fun list(): List<SessionSummary> =
         dir.listFiles { f -> f.name.endsWith(".properties") }.orEmpty()
             .mapNotNull { summary(it.nameWithoutExtension) }
@@ -147,6 +166,7 @@ class SessionStore(private val dir: File) {
         )
     }
 
+    /** Read a whole recording into memory, for the log viewer, replay and export. */
     fun load(id: String): SessionData? {
         val s = summary(id) ?: return null
         val f = File(dir, "$id.csv")

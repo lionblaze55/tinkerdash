@@ -4,6 +4,14 @@ import dev.tinkerdash.obd.core.elm.ElmConnection
 import dev.tinkerdash.obd.core.elm.ElmTimeoutException
 import kotlinx.coroutines.delay
 
+/**
+ * Connection preferences from Settings › Connection, passed to [ObdSession.initialize].
+ *
+ * [protocol] forces a protocol instead of auto-detect. [targetEngine] lets us address the engine
+ * ECU directly on CAN (faster, less bus traffic). [fastResponses] enables the ELM "response count"
+ * shortcut. [customInit] runs user-supplied AT commands after reset. [slowAdapter] doubles every
+ * timeout for clones that answer slowly.
+ */
 data class InitOptions(
     val protocol: ObdProtocol = ObdProtocol.AUTO,
     /** ATAT level: 0 off, 1 normal, 2 aggressive. */
@@ -15,6 +23,13 @@ data class InitOptions(
     val slowAdapter: Boolean = false,
 )
 
+/**
+ * What [ObdSession.initialize] learned about the adapter and the car. Shown on the connection
+ * card, stored with each recorded session and used to decide which speed-ups are safe.
+ *
+ * [ecus] lists every ECU that answered the first request (by CAN id or K-line address) and
+ * [primaryEcu] is the one that reported the most supported PIDs, normally the engine.
+ */
 data class AdapterInfo(
     val version: String,
     val description: String?,
@@ -35,13 +50,29 @@ data class AdapterInfo(
 
 class ObdException(message: String) : Exception(message)
 
+/** Mode 09 data: VIN, calibration IDs (software part numbers) and ECU names keyed by ECU address. */
 data class VehicleInfo(val vin: String?, val calibrationIds: List<String>, val ecuNames: Map<String, String>)
 
+/**
+ * Mode 02 snapshot taken when [dtc] was stored. [values] holds raw PID bytes, decoded with [Pids] like live
+ * data.
+ */
 data class FreezeFrame(val dtc: String?, val values: Map<Int, IntArray>)
 
 /**
- * Everything that talks OBD on top of an initialised [ElmConnection]: protocol negotiation,
- * PID discovery, batched polling, trouble codes, vehicle info and custom PIDs.
+ * Everything that talks OBD on top of an [ElmConnection]: protocol negotiation, PID discovery,
+ * batched polling, trouble codes, vehicle info, freeze frame, Mode 05/06/09, the all-module scan,
+ * custom PIDs, J1939 and raw CAN monitoring.
+ *
+ * One session lives for one connection. [initialize] must succeed before anything else is called.
+ *
+ * A few terms used throughout:
+ *  - Functional addressing (header 7DF on 11-bit CAN) asks every ECU at once. Physical addressing
+ *    (7E0) talks to the engine ECU only. We poll physically when we can because it is faster and
+ *    avoids the transmission ECU answering too, and switch to functional ([broadcast]) for codes
+ *    and vehicle info so every module is heard.
+ *  - Requests and replies are hex strings; [ResponseParser] turns adapter output into
+ *    [EcuMessage]s (one per ECU, with multi-frame ISO-TP replies already reassembled).
  */
 class ObdSession(internal val elm: ElmConnection, private val log: (String) -> Unit) {
 
@@ -53,11 +84,20 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
     var maxBatch = 6; private set
     var responseCount = false; private set
     var isJ1939 = false; private set
+    /**
+     * Header used for physical addressing of the engine ECU (e.g. "7E0"), or null when we couldn't set one.
+     */
     internal var physicalHeader: String? = null
+    /** Header the adapter is set to right now, so we only send ATSH when it needs to change. */
     private var currentHeader: String? = null
 
+    // K-line and J1850 are slow buses (10.4 kbaud); give them longer before declaring a timeout.
     private val requestTimeout get() = if (protocol.isLegacy) 2_500L else 1_200L
 
+    /**
+     * Send a command and return its reply, or null on timeout. Used where a missing answer just means "not
+     * supported".
+     */
     internal suspend fun tryCmd(cmd: String, timeout: Long = 2_000): String? = try {
         elm.command(cmd, timeout)
     } catch (e: ElmTimeoutException) {
@@ -66,6 +106,18 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
 
     private fun String?.ok() = this != null && contains("OK", ignoreCase = true)
 
+    /**
+     * Bring the adapter and car up. Steps, each reported through [progress]:
+     *  1. Reset (ATZ), turn off echo/linefeeds/spaces, turn on headers, set adaptive timing,
+     *     run the user's custom init commands, read battery voltage.
+     *  2. Find the protocol: ask for PID 0100 on the chosen protocol (or ATSP0 auto). If auto fails,
+     *     try each protocol in [ObdProtocol.SEARCH_ORDER], then listen for J1939 broadcast traffic.
+     *  3. Read which PIDs the primary ECU supports, following the 0120/0140/... chain.
+     *  4. On 11-bit CAN, try the speed-ups: physical addressing (ATSH7E0), the response-count suffix
+     *     ("010C1" tells the adapter to stop waiting after one reply) and multi-PID requests. Each is
+     *     tested with a real request and only enabled if the car's answer decodes correctly.
+     * Throws [ObdException] with a user-facing explanation if the adapter or the car doesn't answer.
+     */
     suspend fun initialize(opts: InitOptions, progress: (String) -> Unit): AdapterInfo {
         elm.timeoutScale = if (opts.slowAdapter) 2.0 else 1.0
 
@@ -88,6 +140,7 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
 
         headers = tryCmd("ATH1").ok()
         if (!headers) log("Adapter refused ATH1; running without headers")
+        // ATAT: let the adapter shorten its wait for replies based on how fast the ECU answered before.
         if (opts.adaptiveTiming in 0..2) tryCmd("ATAT${opts.adaptiveTiming}")
         for (c in opts.customInit) {
             val r = tryCmd(c.trim(), 3_000)
@@ -103,6 +156,7 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
         }
         tryCmd("ATSP${opts.protocol.elm}")
         protocol = opts.protocol
+        // Auto-detect can take a long time on K-line (5-baud init alone is ~2.5 s), hence 16 s.
         var probe = probe0100(if (opts.protocol == ObdProtocol.AUTO) 16_000 else 9_000)
         if (probe == null && opts.protocol == ObdProtocol.AUTO) {
             for (p in ObdProtocol.SEARCH_ORDER) {
@@ -124,6 +178,7 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
                     "and check the adapter is firmly in the OBD port.",
             )
         }
+        // ATDPN reports the protocol the adapter actually settled on ("A6" = auto, found CAN 11/500).
         ObdProtocol.fromDpn(tryCmd("ATDPN") ?: "")?.takeIf { it != ObdProtocol.AUTO }?.let { protocol = it }
         log("Protocol: ${protocol.label}")
 
@@ -148,6 +203,8 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
         supported = all.filter { it % 0x20 != 0 }.toSet()
         log("Supported PIDs: ${supported.sorted().joinToString(" ") { "%02X".format(it) }}")
 
+        // The speed-ups below only work on 11-bit CAN, and each is verified rather than assumed: plenty
+        // of clones accept the command and then return garbage or nothing.
         // ---- CAN speedups
         if (protocol.isCan && protocol.canIdBits == 11 && opts.targetEngine && headers) {
             val ecuId = primaryEcu?.toIntOrNull(16)
@@ -177,6 +234,7 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
         return AdapterInfo(version, description, stn, protocol, ecus, primaryEcu, supported, multiPid, responseCount, voltage)
     }
 
+    /** Ask for PID 0100 (supported PIDs 01-20) and return the raw reply only if a valid 41 00 came back. */
     private suspend fun probe0100(timeout: Long): String? {
         val r = tryCmd("0100", timeout) ?: return null
         val parsed = ResponseParser.parse(r, protocol, headers)
@@ -185,12 +243,20 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
         return null
     }
 
+    /** Parse a raw reply, returning no messages for NO DATA, errors or garbage. */
     internal fun okMessages(raw: String): List<EcuMessage> =
         (ResponseParser.parse(raw, protocol, headers) as? ParseResult.Ok)?.messages.orEmpty()
 
     // ------------------------------------------------------------------ polling
 
-    /** Query up to [maxBatch] Mode 01 PIDs in one request. Returns whatever came back. */
+    /**
+     * Query up to [maxBatch] Mode 01 PIDs in one request and return the raw data bytes per PID.
+     *
+     * With a single PID and the response-count shortcut enabled, "1" is appended so the adapter
+     * returns as soon as one ECU answers instead of waiting out its timeout. That's only safe for
+     * replies that fit in one CAN frame (5 data bytes or fewer). If the ECU answers fewer PIDs than
+     * we asked for, [maxBatch] is lowered for the rest of the session.
+     */
     suspend fun queryPids(pids: List<Int>): Map<Int, IntArray> {
         if (pids.isEmpty()) return emptyMap()
         val sb = StringBuilder("01")
@@ -211,6 +277,7 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
         return result
     }
 
+    /** Battery voltage measured by the adapter at the OBD port (ATRV). Doesn't need the car to answer. */
     suspend fun readVoltage(): Double? {
         val r = tryCmd("ATRV", 1_500) ?: return null
         return Regex("(\\d{1,2}[.,]\\d)").find(r)?.value?.replace(',', '.')?.toDoubleOrNull()
@@ -223,6 +290,10 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
         try { block(this) } finally { if (restore != null) runCatching { send("ATSH$restore") } }
     }
 
+    /**
+     * Stored (Mode 03), pending (Mode 07) and permanent (Mode 0A) trouble codes from every ECU that
+     * answers. Uses functional addressing so the transmission and other emissions ECUs are included.
+     */
     suspend fun readDtcs(): List<Dtc> = if (isJ1939) readJ1939Dtcs() else broadcast { b ->
         val out = mutableListOf<Dtc>()
         val modes = listOf(0x03 to DtcKind.STORED, 0x07 to DtcKind.PENDING, 0x0A to DtcKind.PERMANENT)
@@ -233,13 +304,19 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
         out
     }
 
+    /**
+     * Mode 04: clear codes, freeze frame and readiness on every emissions ECU. Returns true if any ECU
+     * confirmed (44). Most ECUs refuse while the engine is running. Not supported on J1939.
+     */
     suspend fun clearDtcs(): Boolean = if (isJ1939) false else broadcast { b ->
         val raw = try { b.send("04", 6_000) } catch (e: ElmTimeoutException) { return@broadcast false }
         okMessages(raw).any { it.data.firstOrNull() == 0x44 }
     }
 
+    /** PID 0101: MIL status, number of stored codes and the state of each readiness monitor. */
     suspend fun readReadiness(): Readiness? = if (isJ1939) null else queryPids(listOf(0x01))[0x01]?.let { Readiness.decode(it) }
 
+    /** Mode 09: VIN (PID 02), calibration IDs (04) and ECU names (0A), from every ECU that answers. */
     suspend fun readVehicleInfo(): VehicleInfo = if (isJ1939) VehicleInfo(null, emptyList(), emptyMap()) else broadcast { b ->
         suspend fun info(pid: Int): Map<String, String> = try {
             ResponseParser.decodeInfoString(okMessages(b.send("09%02X".format(pid), requestTimeout * 4)), pid, protocol)
@@ -250,6 +327,10 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
         VehicleInfo(vin, cal, names)
     }
 
+    /**
+     * Mode 02 freeze frame 0: find which PIDs were captured (0200), then read each one. PID 02 of the
+     * freeze frame holds the code that triggered it.
+     */
     suspend fun readFreezeFrame(): FreezeFrame? {
         if (isJ1939) return null
         val raw = tryCmd("020000", requestTimeout * 2) ?: return null
@@ -267,7 +348,12 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
         return FreezeFrame(dtc, values)
     }
 
-    /** Custom / manufacturer PIDs such as "221940" with an optional header like "7E0". */
+    /**
+     * Send a custom / manufacturer request such as "221940" (Mode 22, PID 1940) and return the data
+     * bytes after the echoed request. [header] (e.g. "7E0", "7E1" for the transmission) is set for
+     * this request only and restored afterwards, all inside one [ElmConnection.batch] so polling
+     * can't slip a request in with the wrong header.
+     */
     suspend fun queryCustom(request: String, header: String?): IntArray? {
         val req = request.replace(" ", "").uppercase()
         if (req.length < 2 || req.length % 2 != 0) return null
@@ -286,13 +372,22 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
         return if (msg.data.size >= echoLen) msg.data.copyOfRange(echoLen, msg.data.size) else null
     }
 
-    /** Raw terminal access. */
+    /** Raw terminal access for the adapter console. Returns "(no answer)" instead of throwing. */
     suspend fun raw(cmd: String): String = try { elm.command(cmd, 6_000) } catch (e: ElmTimeoutException) { "(no answer)" }
 
     // ------------------------------------------------------------------ J1939
 
+    /**
+     * Latest decoded J1939 values, kept between polls (trucks broadcast some PGNs only every few seconds).
+     */
     private var j1939Values = HashMap<String, Double>()
 
+    /**
+     * J1939 (heavy-duty trucks, 29-bit CAN at 250k) has no request/response polling for live data:
+     * ECUs broadcast parameter groups (PGNs) on their own. Switch to protocol A, listen for 1.5 s and
+     * treat it as J1939 if at least three frames decode. The engine ECU is the source of EEC1
+     * (PGN F004), or failing that the busiest source.
+     */
     private suspend fun initJ1939(version: String, description: String?, stn: String?, voltage: Double?, progress: (String) -> Unit): AdapterInfo? {
         tryCmd("ATSPA")
         headers = tryCmd("ATH1").ok()
@@ -312,18 +407,26 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
             supported, multiPid = false, responseCount = false, voltage = voltage)
     }
 
-    /** Listen to the J1939 bus briefly and return every value decoded (metric keys, canonical units). */
+    /**
+     * Listen to the J1939 bus for [windowMs] and return every value decoded (metric keys, canonical units).
+     */
     suspend fun pollJ1939(windowMs: Long = 400): Map<String, Double> {
         val out = HashMap<String, Double>()
         elm.capture("ATMA", windowMs) { line -> J1939.parseLine(line)?.let { out.putAll(J1939.decode(it)) } }
         return out
     }
 
+    /**
+     * J1939 active fault codes come from DM1 (PGN FECA), which ECUs broadcast about once a second.
+     * A single code fits in one frame; several codes arrive as a BAM multi-packet transfer that we
+     * reassemble here.
+     */
     private suspend fun readJ1939Dtcs(): List<Dtc> {
         val lines = elm.capture("ATMA", 2_500)
         val frames = lines.mapNotNull { J1939.parseLine(it) }
         frames.firstOrNull { it.pgn == 0xFECA }?.let { return J1939.decodeDm1(it.data) }
-        // Multi-code DM1 arrives via the BAM transport protocol: TP.CM (EC00) announces, TP.DT (EB00) carries.
+        // Multi-code DM1 arrives via the BAM transport protocol: TP.CM (EC00) announces, TP.DT (EB00)
+        // carries.
         val cm = frames.firstOrNull { it.pgn == 0xEC00 && it.data.size >= 8 && it.data[0] == 0x20 &&
             (it.data[5] or (it.data[6] shl 8) or (it.data[7] shl 16)) == 0xFECA } ?: return emptyList()
         val size = cm.data[1] or (cm.data[2] shl 8)
@@ -334,7 +437,11 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
 
     // ------------------------------------------------------------------ on-board monitoring
 
-    /** Mode 06 test results (CAN cars). */
+    /**
+     * Mode 06 on-board test results (CAN cars only). First walk the supported-MID bitmaps
+     * (0600, 0620, ...), then request each monitor ID and decode its tests with limits.
+     * These are the raw numbers behind readiness: e.g. MID A2-A9 are per-cylinder misfire counts.
+     */
     suspend fun readMode06(progress: (String) -> Unit = {}): List<TestResult> {
         if (!protocol.isCan || isJ1939) return emptyList()
         val mids = mutableListOf<Int>()
@@ -358,7 +465,10 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
         return out
     }
 
-    /** Mode 05 oxygen sensor tests (pre-CAN cars). */
+    /**
+     * Mode 05 oxygen sensor test results. Only pre-CAN cars use Mode 05 (CAN cars report the same
+     * tests through Mode 06). PID 13 says which O2 sensors are fitted; we assume B1S1+B1S2 if it's missing.
+     */
     suspend fun readMode05(progress: (String) -> Unit = {}): List<TestResult> {
         if (protocol.isCan || isJ1939) return emptyList()
         val present = queryPids(listOf(0x13))[0x13]?.get(0) ?: 0x03
@@ -376,8 +486,15 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
         return out
     }
 
+    /**
+     * Mode 09 emissions data: calibration verification numbers (CVN) and in-use performance tracking (IPT).
+     */
     data class EmissionsInfo(val cvns: List<String>, val iptGeneral: Map<String, Int>, val ipt: List<Monitors.Ipt>)
 
+    /**
+     * Read CVNs (0906) and IPT counters (0908): how often each monitor has run versus how often it could
+     * have.
+     */
     suspend fun readEmissionsInfo(): EmissionsInfo {
         val cvn = tryCmd("0906", requestTimeout * 3)?.let {
             ResponseParser.decodeInfoBytes(okMessages(it), 0x06, protocol).values.firstOrNull()
@@ -391,12 +508,23 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
 
     // ------------------------------------------------------------------ all-module scan (UDS / KWP over CAN)
 
+    /**
+     * One module found by [scanModules]: its request/response CAN ids, name if it reports one, and its codes.
+     */
     data class Module(val requestId: Int, val responseId: Int, val name: String?, val service: String, val dtcs: List<Dtc>)
 
     /**
      * Probe every 11-bit diagnostic address for modules beyond the engine (ABS, airbag, body,
-     * transmission ...) and read their trouble codes with UDS ReadDTCInformation, falling back to
-     * KWP2000 ReadDTCByStatus. Responses are expected on request ID + 8, which covers most makes.
+     * transmission ...) and read their trouble codes with UDS ReadDTCInformation (19 02 FF), falling
+     * back to KWP2000 ReadDTCByStatus (18 00 FF 00) when the module rejects UDS.
+     *
+     * For each candidate id 700-7F7 we set the header to that id, accept replies only from id + 8
+     * (ATCRA), and tell the adapter to send ISO-TP flow control to that id (ATFCSH) so multi-frame
+     * replies work. A short timeout (ATST19, about 100 ms) keeps a full scan to a minute or so.
+     * Everything is restored in the finally block, even if the scan is cancelled.
+     *
+     * Responses on request id + 8 is the common layout, but some makes use other offsets; those
+     * modules won't be found.
      */
     suspend fun scanModules(progress: (done: Int, total: Int, found: Int) -> Unit): List<Module> {
         if (!protocol.isCan || protocol.canIdBits != 11 || isJ1939) throw ObdException("The module scan works on 11-bit CAN cars (most cars from 2008 on).")
@@ -404,6 +532,8 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
         val found = mutableListOf<Module>()
         elm.batch {
             suspend fun q(c: String, t: Long = 250) = try { send(c, t) } catch (e: ElmTimeoutException) { null }
+            // Short timeout, user-defined flow control mode, and a flow-control frame of 30 00 00 (send
+            // everything, no delay).
             q("ATST19"); q("ATFCSM1"); q("ATFCSD300000")
             try {
                 for ((n, id) in ids.withIndex()) {
@@ -436,6 +566,7 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
                         } ?: emptyList()
                     }
                     val list = dtcs ?: continue
+                    // UDS DID F197 is the system name (e.g. "ABS", "AIRBAG") on modules that support it.
                     val name = q("22F197", 400)?.let { okMessages(it) }.orEmpty().firstOrNull { it.data.size > 3 && it.data[0] == 0x62 }
                         ?.data?.drop(3)?.map { it.toChar() }?.filter { it.code in 0x20..0x7E }?.joinToString("")?.trim()?.takeIf { it.isNotEmpty() }
                     found += Module(id, id + 8, name, service, list)
@@ -450,6 +581,7 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
         return found
     }
 
+    /** Clear codes on one module found by [scanModules]: UDS 14 FF FF FF (all groups) or KWP 14 FF 00. */
     suspend fun clearModule(m: Module): Boolean = elm.batch {
         suspend fun q(c: String, t: Long = 500) = try { send(c, t) } catch (e: ElmTimeoutException) { null }
         try {
@@ -464,8 +596,10 @@ class ObdSession(internal val elm: ElmConnection, private val log: (String) -> U
     // ------------------------------------------------------------------ raw CAN monitoring
 
     /**
-     * Passive CAN monitoring (ATMA) with an optional hardware filter. Calls [onFrame] for every
-     * frame until [until] returns true. Restores normal OBD formatting afterwards.
+     * Passive CAN monitoring (ATMA). With [filterIds] set, a hardware filter (ATCF/ATCM) is computed so
+     * the adapter only passes those ids, which matters on cheap clones whose buffer overflows on a busy
+     * bus. Calls [onFrame] for every frame until [until] returns true, restarting the capture after a
+     * BUFFER FULL. Normal OBD formatting, filters and header are restored afterwards.
      */
     suspend fun monitorCan(filterIds: Collection<Long>?, until: () -> Boolean, onFrame: (dev.tinkerdash.obd.core.can.CanFrame) -> Unit) {
         if (!protocol.isCan) throw ObdException("Bus monitoring needs a CAN car.")

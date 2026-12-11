@@ -15,10 +15,24 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * A software ELM327 v1.5 talking to a simulated turbo petrol car. It honours ATE/ATL/ATS/ATH like
- * real hardware and produces byte-accurate CAN (ISO-TP) or ISO 9141-2 K-line frames, so the entire
- * stack above it — init, protocol detection, parsing, multi-PID batching, DTCs, VIN — runs for real.
- * It's also what the unit tests drive.
+ * A software ELM327 v1.5 talking to a simulated car. It honours ATE/ATL/ATS/ATH and the other AT
+ * commands the app uses, and produces byte-accurate CAN (ISO-TP) or ISO 9141-2 K-line frames, so
+ * the entire stack above it (init, protocol detection, parsing, multi-PID batching, DTCs, VIN,
+ * module scan, monitoring) runs for real. It's also what the unit tests drive.
+ *
+ * The simulated car:
+ *  - A turbo petrol car on a 45-second loop: 5 s idle, 12 s full-throttle acceleration to
+ *    115 km/h through five gears, 15 s cruise, 13 s coast down. Coolant warms up from 38 °C to 91 °C.
+ *  - Stored codes P0420 and P0171, pending P0300; Mode 04 clears them.
+ *  - Modules for the all-module scan: ABS (C0035-11), body control (U0140), instrument cluster
+ *    (B1502, KWP2000 only), plus engine and transmission.
+ *  - Mode 06 results including per-cylinder misfire counts (cylinder 4 is the bad one), Mode 05
+ *    O2 tests in K-line mode, and a manufacturer PID 22 1940 (transmission fluid temperature) on 7E1.
+ *  - CAN broadcast traffic matching assets/tinkerdash-demo.dbc (wheel speeds, steering angle,
+ *    gear and brake) for the bus monitor.
+ *  - In J1939 mode, a diesel truck broadcasting engine, speed, temperature, fuel and DM1 frames.
+ *
+ * [realisticTiming] adds real-world delays (K-line bus init, searching); tests turn it off.
  */
 class DemoTransport(
     private val legacyKLine: Boolean = false,
@@ -59,6 +73,7 @@ class DemoTransport(
 
     override fun close() { open = false; monitor?.cancel(); incoming.close() }
 
+    /** Bytes from the app. Commands are buffered until CR, like a real adapter. */
     override suspend fun write(data: ByteArray) {
         // Any byte stops monitor mode, like a real ELM327.
         monitor?.let { job ->
@@ -76,6 +91,7 @@ class DemoTransport(
         }
     }
 
+    /** Run one command and emit the reply, then the > prompt. */
     private suspend fun handle(raw: String) {
         val out = StringBuilder()
         if (echo) out.append(raw).append('\r')
@@ -114,6 +130,10 @@ class DemoTransport(
 
     private fun Char.isHexDigit() = this in '0'..'9' || this in 'A'..'F'
 
+    /**
+     * AT commands (adapter configuration). ST commands get "?", like a genuine ELM327 rather
+     * than an STN chip.
+     */
     private suspend fun at(c: String): String = when {
         c == "MA" || c.startsWith("MP") -> if (legacyKLine && !j1939Selected) "?" else MONITORING
         c.startsWith("SH") -> { header = c.substring(2).toIntOrNull(16)?.takeIf { it != 0x7DF }; "OK" }
@@ -159,6 +179,11 @@ class DemoTransport(
 
     // ---------------------------------------------------------------- OBD
 
+    /**
+     * An OBD request. The first request triggers the bus start-up a real adapter shows (BUS INIT on
+     * K-line, SEARCHING in auto mode). A header other than the engine's (7E0) routes the request to
+     * one of the simulated modules instead.
+     */
     private suspend fun obd(cmd: String, out: StringBuilder): String {
         if (j1939) { if (realisticTiming) delay(150); return if (j1939Selected) "NO DATA" else "UNABLE TO CONNECT" }
         if (forcedWrong) { forcedWrong = false; return "UNABLE TO CONNECT" }
@@ -200,6 +225,10 @@ class DemoTransport(
         return replies.joinToString("\r") { (ecu, payload) -> format(ecu, payload) }
     }
 
+    /**
+     * Frame [payload] as the adapter would print it, honouring the header/space settings and splitting long
+     * replies into ISO-TP frames (CAN) or several messages (K-line).
+     */
     private fun format(ecu: Int, payload: List<Int>): String {
         fun hex(v: List<Int>) = v.joinToString(if (spaces) " " else "") { "%02X".format(it) }
         val sep = if (spaces) " " else ""
@@ -308,6 +337,7 @@ class DemoTransport(
 
     // ---------------------------------------------------------------- monitoring, modules, test results
 
+    /** ATMA: stream broadcast frames every 20 ms until any byte arrives. */
     private fun startMonitor() {
         monitor = bg.launch {
             var n = 0L
@@ -360,6 +390,7 @@ class DemoTransport(
 
     private class Module(val id: Int, val name: String, var codes: MutableList<Triple<Int, Int, Int>>, val kwp: Boolean = false)
 
+    /** Modules answering the all-module scan. Codes are (high byte, low byte, failure type). */
     private val MODULES = listOf(
         Module(0x7E0, "ECM", mutableListOf()), // live engine codes come from the OBD lists below
         Module(0x7E1, "TCM", mutableListOf()),
@@ -427,6 +458,7 @@ class DemoTransport(
     private fun engineRunning() = true
     private fun t() = (System.currentTimeMillis() - t0) / 1000.0
 
+    /** The 45-second drive cycle. Everything else (RPM, throttle, boost) is derived from speed and phase. */
     private fun speedKmh(): Double {
         val c = t() % 45.0
         return when {
@@ -457,6 +489,7 @@ class DemoTransport(
     private fun mapKpa(): Double = if (accelerating()) 168 + 12 * sin(t() * 1.7) else 32 + throttle() * 0.9
     private fun coolant(): Double = min(91.0, 38 + t() * 0.8)
 
+    /** Data bytes for a Mode 01 PID, encoded exactly as SAE J1979 specifies. */
     private fun pidData(pid: Int): List<Int>? {
         val r = rpm(); val v = speedKmh(); val thr = throttle(); val map = mapKpa()
         val load = (map / 2.0).coerceIn(15.0, 100.0)

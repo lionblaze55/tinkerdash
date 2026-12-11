@@ -20,6 +20,10 @@ import dev.tinkerdash.obd.core.transport.ConnectTarget
 import dev.tinkerdash.obd.ui.TinkerdashRoot
 import dev.tinkerdash.obd.ui.theme.TinkerdashTheme
 
+/**
+ * The only activity. Hosts the Compose UI (TinkerdashRoot), keeps the screen on while connected
+ * if the user wants that, and auto-connects to the last adapter on launch when enabled.
+ */
 class MainActivity : ComponentActivity() {
     private val app get() = application as TinkerdashApp
 
@@ -41,6 +45,10 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) maybeAutoConnect()
     }
 
+    /**
+     * Auto-connect on a fresh launch (not on rotation). Skipped for Bluetooth targets until the permission
+     * has been granted.
+     */
     private fun maybeAutoConnect() {
         val s = app.store.settings.value
         if (!s.autoConnect || app.obd.state.value !is ConnState.Disconnected) return

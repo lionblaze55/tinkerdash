@@ -1,3 +1,10 @@
+/*
+ * Extra sections of the Diagnose tab:
+ *   - ModulesSection: the all-module scan (UDS/KWP2000 over 11-bit CAN) with per-module code lists and clearing.
+ *   - TestResultsSection: Mode 06 on-board test results on CAN cars, Mode 05 O2 sensor tests on older cars, each test shown with its limits and pass/fail.
+ *   - EmissionsInfoSection: Mode 09 calibration verification numbers and in-use performance ratios.
+ * Each reads on demand (a button) because these requests pause live polling for a few seconds.
+ */
 package dev.tinkerdash.obd.ui.screens
 
 import androidx.compose.foundation.background

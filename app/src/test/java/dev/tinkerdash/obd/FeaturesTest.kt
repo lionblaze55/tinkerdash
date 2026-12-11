@@ -1,3 +1,8 @@
+/*
+ * Feature tests against the simulator and pure decoders: Mode 06/05, Mode 09 emissions info, the
+ * all-module scan, J1939, CAN monitoring with a DBC, DBC signal decoding (Intel/Motorola, signed),
+ * Torque CSV import, the performance timers and speed-density maths.
+ */
 package dev.tinkerdash.obd
 
 import dev.tinkerdash.obd.core.can.CanMonitor

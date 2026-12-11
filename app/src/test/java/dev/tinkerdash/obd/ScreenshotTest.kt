@@ -1,3 +1,11 @@
+/*
+ * Renders every main screen with Robolectric (native graphics) against the simulator and saves
+ * PNGs to app/build/screens. Used to produce the README and website screenshots, and handy for
+ * checking layout changes without a device.
+ *
+ * Skipped by default because it downloads an Android runtime and takes a few minutes. Run it with:
+ *   ./gradlew :app:testDebugUnitTest -Pscreens=true --tests '*ScreenshotTest*'
+ */
 package dev.tinkerdash.obd
 
 import android.graphics.Bitmap

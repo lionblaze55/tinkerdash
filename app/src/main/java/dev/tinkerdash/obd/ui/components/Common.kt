@@ -1,3 +1,8 @@
+/*
+ * Small shared building blocks for the settings-style screens: section labels, panels,
+ * toggle/navigation/choice rows, segmented buttons and the empty state. Keeping them here gives
+ * every screen the same spacing and type scale.
+ */
 package dev.tinkerdash.obd.ui.components
 
 import androidx.compose.foundation.background

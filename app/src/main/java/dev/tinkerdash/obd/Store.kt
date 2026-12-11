@@ -21,7 +21,18 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-/** Settings, dashboard layouts and custom PIDs, persisted in SharedPreferences. */
+/**
+ * Everything the user configures, persisted in the "tinkerdash" SharedPreferences file:
+ * settings (one key per field), and dashboard pages, custom PIDs, vehicle profiles and alert rules
+ * (each a JSON array under one key). The loaded DBC file is kept as filesDir/current.dbc.
+ *
+ * Each kind of data is exposed as a StateFlow, so Compose screens and the ObdManager always see
+ * the latest value, and every setter writes through to disk immediately.
+ *
+ * Format changes must stay backwards compatible: readers use optX() with defaults for anything
+ * that might be missing, and fall back to defaults if a value can't be parsed at all, so an
+ * update can never leave someone with a crashing app.
+ */
 class Store(private val context: Context) {
     private val prefs = context.getSharedPreferences("tinkerdash", Context.MODE_PRIVATE)
 
@@ -34,6 +45,7 @@ class Store(private val context: Context) {
     private val _custom = MutableStateFlow(loadCustom())
     val customPids: StateFlow<List<CustomPid>> = _custom.asStateFlow()
 
+    /** Change settings with a copy function, e.g. `store.update { it.copy(imperial = false) }`. */
     fun update(f: (AppSettings) -> AppSettings) {
         val s = f(_settings.value)
         _settings.value = s
@@ -75,6 +87,10 @@ class Store(private val context: Context) {
     private inline fun <reified E : Enum<E>> enumPref(key: String, def: E): E =
         prefs.getString(key, null)?.let { n -> enumValues<E>().firstOrNull { it.name == n } } ?: def
 
+    /**
+     * Every field falls back to AppSettings' default when its key is missing (fresh install or older
+     * version).
+     */
     private fun loadSettings(): AppSettings {
         val d = AppSettings()
         return AppSettings(
@@ -114,6 +130,7 @@ class Store(private val context: Context) {
 
     // ------------------------------------------------------------------ dashboards
 
+    /** Save dashboard pages: [{id, name, tiles: [{id, key, style, wide, warn?, alarm?}]}]. */
     fun setPages(p: List<DashPage>) {
         _pages.value = p
         val arr = JSONArray()
@@ -150,8 +167,10 @@ class Store(private val context: Context) {
     }
 
     companion object {
+        /** Short random id for pages, tiles, PIDs and rules. Only needs to be unique within this install. */
         fun newId() = UUID.randomUUID().toString().take(8)
 
+        /** The three pages a new install starts with: Drive, Engine and Trip. */
         fun defaultPages(): List<DashPage> = listOf(
             DashPage(newId(), "Drive", listOf(
                 Tile(newId(), "01.0C", TileStyle.DIAL, alarm = 6000.0),
@@ -215,6 +234,7 @@ class Store(private val context: Context) {
     private val _profiles = MutableStateFlow(loadProfiles())
     val profiles: StateFlow<List<VehicleProfile>> = _profiles.asStateFlow()
 
+    /** The profile selected in Vehicles, or the first one if the selection was deleted. */
     fun activeProfile(): VehicleProfile =
         _profiles.value.firstOrNull { it.id == settings.value.activeProfile } ?: _profiles.value.first()
 
@@ -230,6 +250,9 @@ class Store(private val context: Context) {
         prefs.edit().putString("profiles", arr.toString()).apply()
     }
 
+    /**
+     * Versions before profiles existed stored only a global fuel type; it's carried into the default profile.
+     */
     private fun loadProfiles(): List<VehicleProfile> {
         val raw = prefs.getString("profiles", null)
         val legacyFuel = prefs.getString("fuel", null)?.let { n -> FuelType.entries.firstOrNull { it.name == n } } ?: FuelType.GASOLINE
@@ -265,6 +288,10 @@ class Store(private val context: Context) {
         prefs.edit().putString("alerts", arr.toString()).apply()
     }
 
+    /**
+     * New installs start with coolant over 110 °C and battery under 11.8 V switched on, and an over-rev rule
+     * switched off.
+     */
     private fun loadAlerts(): List<AlertRule> {
         val raw = prefs.getString("alerts", null) ?: return listOf(
             AlertRule("coolant", "01.05", above = true, threshold = 110.0),
@@ -286,6 +313,10 @@ class Store(private val context: Context) {
     private val _dbc = MutableStateFlow(loadDbc())
     val dbc: StateFlow<Dbc?> = _dbc.asStateFlow()
 
+    /**
+     * Load a DBC file (or remove it with null). The text is kept so it survives restarts and re-parsed on
+     * launch.
+     */
     fun setDbc(name: String, text: String?) {
         if (text == null) { dbcFile.delete(); prefs.edit().remove("dbcName").apply(); _dbc.value = null; return }
         dbcFile.writeText(text)

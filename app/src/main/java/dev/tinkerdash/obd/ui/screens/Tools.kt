@@ -1,3 +1,11 @@
+/*
+ * Sub-pages of the More tab:
+ *   - VehiclesContent: vehicle profiles (engine size, fuel, tank, weight, drag area, VE).
+ *   - AlertsContent: alert rules with sound and voice toggles.
+ *   - IntegrationsContent: auto-start with the car's Bluetooth, the home-screen widget, the Tasker broadcast and live HTTP upload.
+ *   - PerformanceSuite: 0-60 style sprints, quarter mile, braking distance, road dyno and G-meter.
+ *   - CanMonitorContent: raw CAN bus monitor and DBC loading.
+ */
 package dev.tinkerdash.obd.ui.screens
 
 import android.Manifest

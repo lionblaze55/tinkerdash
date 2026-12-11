@@ -1,3 +1,11 @@
+/*
+ * Live data tab: every sensor the car reports, as a filterable list with a sparkline of the last
+ * 60 seconds and the minimum and maximum over that window. Tap a row to expand its graph; "Add to
+ * dashboard" pins it to the first dashboard page.
+ *
+ * All supported PIDs are subscribed while this tab is open, which is much slower per sensor than a
+ * dashboard page showing a handful, so the screen says so.
+ */
 package dev.tinkerdash.obd.ui.screens
 
 import androidx.compose.animation.animateContentSize

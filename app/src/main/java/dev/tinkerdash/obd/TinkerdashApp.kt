@@ -22,6 +22,20 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import java.io.File
 
+/**
+ * Application object and the app's composition root: it builds the long-lived pieces once and
+ * wires them together. There is no dependency-injection framework; screens reach these through
+ * the app instance.
+ *
+ *  - [store]: settings, dashboards, custom PIDs, profiles, alerts, DBC.
+ *  - [obd]: the ObdManager that owns the adapter connection and live values.
+ *  - [sensors]: GPS and accelerometer, running while connected or while a screen needs them.
+ *  - [alertPlayer]: tones and speech for alert rules.
+ * Integrations (Tasker broadcast, HTTP upload, widget refresh) are started here too.
+ *
+ * Everything lives as long as the process, which the foreground [ObdService] keeps alive while
+ * an adapter is connected.
+ */
 class TinkerdashApp : Application() {
     lateinit var store: Store; private set
     lateinit var obd: ObdManager; private set
@@ -50,6 +64,10 @@ class TinkerdashApp : Application() {
         Integrations.start(this, scope)
     }
 
+    /**
+     * Build the transport for what the user picked. Passed to ObdManager so core/ never touches Android
+     * Bluetooth APIs directly.
+     */
     private fun createTransport(target: ConnectTarget, log: (String) -> Unit): Transport {
         val bt = (getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
         return when (target) {
@@ -66,6 +84,7 @@ class TinkerdashApp : Application() {
         }
     }
 
+    /** Link up: start the phone sensors and the foreground service. Link down: stop both. */
     private fun onLink(up: Boolean, label: String) {
         // Sensor callbacks are registered on the main looper.
         android.os.Handler(mainLooper).post { if (up) sensors.acquire("link") else sensors.release("link") }
@@ -78,6 +97,10 @@ class TinkerdashApp : Application() {
         }
     }
 
+    /**
+     * Low-importance notification channel for the "Connected to ..." notification the foreground service
+     * needs.
+     */
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
             val ch = NotificationChannel(CHANNEL, "Adapter connection", NotificationManager.IMPORTANCE_LOW).apply {

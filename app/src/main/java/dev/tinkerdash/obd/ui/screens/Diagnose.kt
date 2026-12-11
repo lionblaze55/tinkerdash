@@ -1,3 +1,13 @@
+/*
+ * Diagnose tab: check engine light status, trouble codes (stored, pending, permanent) with
+ * plain-English descriptions, clearing codes, emissions readiness monitors, freeze frame, and
+ * vehicle and adapter information (VIN, calibration IDs, protocol, control units, clone
+ * detection).
+ *
+ * The all-module scan, Mode 06/05 test results and Mode 09 emissions details are sections defined
+ * in DiagnoseExtras.kt. On J1939 trucks the screen shows DM1 active faults instead and hides the
+ * OBD-II-only sections.
+ */
 package dev.tinkerdash.obd.ui.screens
 
 import androidx.compose.foundation.background

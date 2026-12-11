@@ -43,6 +43,17 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
+/**
+ * Connection lifecycle as the UI sees it. Exactly one of these is current at any time.
+ *
+ *  - [Disconnected]: idle, nothing open.
+ *  - [Connecting]: opening the link or running the adapter init. [step] is the human-readable
+ *    stage ("Opening link", "Detecting protocol"...); [reconnecting] is true when we are recovering
+ *    from a dropped link rather than a fresh connect, so the UI can say "retrying" instead.
+ *  - [Connected]: init finished and the poll loop is running.
+ *  - [Failed]: gave up. [message] is user-facing and explains what to check.
+ *  - [Replaying]: no adapter; a recorded session is being played back through the live pipeline.
+ */
 sealed class ConnState {
     data object Disconnected : ConnState()
     data class Connecting(val target: ConnectTarget, val step: String, val reconnecting: Boolean = false) : ConnState()
@@ -51,6 +62,10 @@ sealed class ConnState {
     data class Replaying(val title: String, val progress: Float, val speed: Float) : ConnState()
 }
 
+/**
+ * One line of the adapter log shown in the console screen and shared from "Share log".
+ * TX/RX lines are only produced while traffic logging is on, because they are very chatty.
+ */
 data class LogLine(val time: Long, val text: String, val kind: Kind = Kind.INFO) {
     enum class Kind { INFO, TX, RX, ERROR }
     val clock: String get() = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date(time))
@@ -59,13 +74,35 @@ data class LogLine(val time: Long, val text: String, val kind: Kind = Kind.INFO)
 /** Fired when a value crosses an alert threshold. */
 data class AlertEvent(val rule: AlertRule, val value: Double, val time: Long)
 
-/** Live view of raw CAN traffic for the bus monitor screen. */
+/**
+ * Live view of one CAN identifier for the bus monitor screen.
+ * [hz] is the average rate since the id was first seen; [changedMask] has bit n set when byte n
+ * differed from the previous frame, so the UI can highlight bytes that are moving.
+ */
 data class SniffedId(val id: Long, val data: IntArray, val count: Int, val hz: Float, val changedMask: Int)
 
 /**
- * App-wide owner of the adapter connection. Screens declare which metrics they want via
- * [subscribe]; the poll loop works out the minimal set of requests, batches them, decodes,
- * derives calculated values, checks alerts, records the session and publishes [values].
+ * App-wide owner of the adapter connection, and the single source of truth for live values.
+ *
+ * How data flows:
+ *  1. Screens call [subscribe] with the metric keys they display ("01.0C" for RPM, "calc.boost", ...).
+ *  2. [pollLoop] merges every subscription into a [Plan]: which standard PIDs to request, which
+ *     are slow-changing (polled every 8th cycle), and which custom PIDs to query.
+ *  3. Requests are batched (up to six PIDs per request on CAN when the adapter allows it),
+ *     decoded through [Pids], and handed to [publish].
+ *  4. [publish] updates [values] and per-key [History], feeds the session recorder and checks alerts.
+ *  5. [derive] then computes calculated values (boost, AFR, power, fuel economy, trip, range)
+ *     from whatever raw values are current.
+ *
+ * Everything is in canonical units (km/h, °C, kPa, L, g/s); conversion to the user's units
+ * happens only at display time in UnitFormatter.
+ *
+ * Three things can replace normal polling while active: [consoleMode] (the user is typing raw
+ * commands), [sniffing] (the CAN bus monitor is open) and DBC listening (a subscribed "can." key
+ * on a CAN car). All three are checked between requests so they take effect quickly.
+ *
+ * Dependencies are passed as lambdas rather than objects so the manager always reads the current
+ * settings/profile/rules without needing change notifications, and so tests can inject fakes.
  */
 class ObdManager(
     private val scope: CoroutineScope,
@@ -103,16 +140,20 @@ class ObdManager(
     private val _sniff = MutableStateFlow<Map<Long, SniffedId>>(emptyMap())
     val sniffed: StateFlow<Map<Long, SniffedId>> = _sniff.asStateFlow()
 
+    /** Log every command and reply (TX/RX). Off by default because it floods the log. */
     @Volatile var consoleMode = false
     @Volatile var logTraffic = false
     /** Raw bus monitor screen is open: stream everything instead of polling. */
     @Volatile var sniffing = false
 
+    // owner id (usually a screen name) -> metric keys that owner wants right now
     private val subscriptions = ConcurrentHashMap<String, Set<String>>()
     private var job: Job? = null
     private var transport: Transport? = null
     private var session: ObdSession? = null
     private var recorder: SessionStore.Recorder? = null
+    // Set when the user asks to disconnect (or a new connect replaces this one). Every loop checks it
+    // so we stop promptly and never auto-reconnect against the user's wishes.
     @Volatile private var userDisconnect = false
 
     // trip computer
@@ -128,14 +169,21 @@ class ObdManager(
     val adapterInfo: AdapterInfo? get() = (_state.value as? ConnState.Connected)?.info
     val isJ1939: Boolean get() = session?.isJ1939 == true
 
+    /** Appends to the in-memory log, trimming the oldest 150 lines once it passes 600. */
     fun log(text: String, kind: LogLine.Kind = LogLine.Kind.INFO) {
         val l = _log.value
         _log.value = (if (l.size > 600) l.drop(150) else l) + LogLine(System.currentTimeMillis(), text, kind)
     }
 
+    /**
+     * Declare the metric keys [owner] currently shows. Replaces that owner's previous set; the poll
+     * loop picks up the change on its next cycle. Call [unsubscribe] when the screen goes away,
+     * otherwise its PIDs keep being polled and slow everything else down.
+     */
     fun subscribe(owner: String, keys: Set<String>) { subscriptions[owner] = keys }
     fun unsubscribe(owner: String) { subscriptions.remove(owner) }
 
+    /** Zero the trip computer (distance, fuel used, time). Trip figures otherwise survive reconnects. */
     fun resetTrip() {
         tripDistance = 0.0; tripFuel = 0.0; tripTime = 0.0
         publish(mapOf(Calculated.TRIP_DISTANCE.key to 0.0, Calculated.TRIP_FUEL.key to 0.0, Calculated.TRIP_TIME.key to 0.0))
@@ -161,6 +209,14 @@ class ObdManager(
 
     // ------------------------------------------------------------------ connection lifecycle
 
+    /**
+     * Connect to [target] and keep the connection alive.
+     *
+     * Runs in a loop: a successful connection stays inside [runConnection] until the link drops. If it
+     * drops after having worked at least once and auto-reconnect is on, we retry up to six times with
+     * a growing back-off (1.5 s, 3 s, 4.5 s ...). A connection that never worked is not retried:
+     * the user is probably pointing at the wrong adapter, so we show the error instead.
+     */
     fun connect(target: ConnectTarget) {
         stopReplay()
         disconnect(silent = true)
@@ -192,6 +248,10 @@ class ObdManager(
         }
     }
 
+    /**
+     * Stop everything and close the link. [silent] skips the state change, for internal use when a
+     * new connection or a replay is about to set its own state.
+     */
     fun disconnect(silent: Boolean = false) {
         userDisconnect = true
         job?.cancel()
@@ -201,6 +261,10 @@ class ObdManager(
         onLinkChanged(false, "")
     }
 
+    /**
+     * Finish the session recording (saving its distance and fuel), close the transport and drop
+     * live readings. Trip figures are kept so a brief link loss doesn't reset the trip computer.
+     */
     private fun cleanup() {
         recorder?.let { r ->
             r.distanceKm = tripDistance - recorderTripBase
@@ -217,9 +281,16 @@ class ObdManager(
         _values.value = _values.value.filterKeys { it.startsWith("trip.") }
     }
 
+    // Trip counters at the moment the current recording started, so each log stores only its own
+    // distance/fuel.
     private var recorderTripBase = 0.0
     private var recorderFuelBase = 0.0
 
+    /**
+     * One complete connection: open the transport, initialise the adapter and car, start recording,
+     * read the VIN, then poll until the link fails or the user disconnects. Any exception escapes to
+     * [connect], which decides whether to retry.
+     */
     private suspend fun runConnection(target: ConnectTarget, reconnecting: Boolean, onUp: () -> Unit) {
         val s = settings()
         _state.value = ConnState.Connecting(target, "Opening link", reconnecting)
@@ -265,6 +336,16 @@ class ObdManager(
 
     // ------------------------------------------------------------------ polling
 
+    /**
+     * The main loop while connected. Each cycle:
+     *  - hands control to the console, bus monitor or DBC listener if one of those is active;
+     *  - for J1939 trucks, reads the broadcast PGNs instead of request/response PIDs;
+     *  - otherwise requests the planned PIDs (slow ones every 8th cycle, custom PIDs every 2nd);
+     *  - reads battery voltage from the adapter every 4 s (every 1.5 s if it's on screen);
+     *  - runs [derive] for calculated values.
+     * A dead link is detected either by an exception from the session or by the transport reporting
+     * it is closed, and both end the loop with an exception so [connect] can reconnect.
+     */
     private suspend fun pollLoop(sess: ObdSession) {
         var cycle = 0L
         var lastVoltage = 0L
@@ -323,6 +404,8 @@ class ObdManager(
             }
             derive()
 
+            // Eight empty cycles in a row usually means the ignition was switched off. Log it once rather
+            // than every cycle.
             if (!gotAny) {
                 failures++
                 if (failures == 8) log("No data from the car for a while (ignition off?)", LogLine.Kind.ERROR)
@@ -330,12 +413,19 @@ class ObdManager(
             if (!(transport?.isOpen ?: false)) throw IllegalStateException("Link closed")
 
             cycle++
+            // Idle slowly when nothing is on screen; otherwise go straight into the next cycle (the adapter
+            // is the bottleneck).
             delay(if (keys.isEmpty()) 250 else 5)
         }
     }
 
     private fun ObdSession.adapterIsCan() = protocol.isCan && !isJ1939
 
+    /**
+     * DBC mode: instead of polling, put the adapter into CAN monitor mode filtered to the message ids
+     * that carry the subscribed signals, and decode frames as they arrive. Returns when the set of
+     * subscribed "can." keys changes so the filter can be rebuilt.
+     */
     private suspend fun listenLoop(sess: ObdSession, d: Dbc, keys: Set<String>) {
         val signals = keys.mapNotNull { d.signal(it) }
         if (signals.isEmpty()) { delay(250); return }
@@ -354,6 +444,10 @@ class ObdManager(
         }
     }
 
+    /**
+     * Bus monitor mode: stream every frame on the bus and keep per-id statistics. The UI is updated at
+     * most every 200 ms because a busy bus can carry several thousand frames per second.
+     */
     private suspend fun sniffLoop(sess: ObdSession) {
         if (!sess.adapterIsCan()) { delay(300); return }
         val stats = HashMap<Long, SniffedId>()
@@ -372,8 +466,21 @@ class ObdManager(
         _sniff.value = HashMap(stats)
     }
 
+    /**
+     * What one poll cycle should request. [slow] PIDs (fuel level, ambient temp...) change slowly and are
+     * polled less often.
+     */
     private data class Plan(val fast: List<Int>, val slow: List<Int>, val customs: List<CustomPid>)
 
+    /**
+     * Work out which PIDs to request for the subscribed [keys].
+     *
+     * Standard keys ("01.xx") map straight to a PID. Calculated keys pull in their inputs, choosing
+     * the best source the car supports: e.g. AFR prefers wide-band lambda (PID 44) over the narrow-band
+     * sensor (PID 24), and fuel economy uses the fuel-rate PID (5E) when present and falls back to
+     * airflow (MAF 10, or MAP/RPM/IAT for speed-density). PIDs the car didn't report as supported are
+     * dropped so we never waste time on NO DATA replies.
+     */
     private fun plan(keys: Set<String>, supported: Set<Int>): Plan {
         val wanted = LinkedHashSet<Int>()
         val customs = customPids()
@@ -408,6 +515,10 @@ class ObdManager(
         return known.chunked(max.coerceIn(1, 6)) + unknown.map { listOf(it) }
     }
 
+    /**
+     * Store new values: update [values], append to each key's rolling [History], record them in the
+     * current session and check alert rules. All live values go through here.
+     */
     private fun publish(update: Map<String, Double>, time: Long = System.currentTimeMillis()) {
         if (update.isEmpty()) return
         val m = HashMap(_values.value)
@@ -420,6 +531,11 @@ class ObdManager(
         checkAlerts(update, time)
     }
 
+    /**
+     * Fire an [AlertEvent] when a value crosses a rule's threshold. Each rule fires once on crossing,
+     * then stays quiet until the value has come back 2% past the threshold, so a value hovering around
+     * the limit doesn't beep continuously.
+     */
     private fun checkAlerts(update: Map<String, Double>, time: Long) {
         val rules = alertRules()
         if (rules.isEmpty()) return
@@ -436,6 +552,20 @@ class ObdManager(
         }
     }
 
+    /**
+     * Compute calculated values from the current raw readings.
+     *
+     *  - Boost: manifold pressure minus barometric pressure (101.3 kPa if the car doesn't report it).
+     *  - AFR: lambda × the fuel's stoichiometric ratio from the vehicle profile.
+     *  - Airflow: the MAF sensor, or a speed-density estimate from RPM, MAP, intake temp and the
+     *    profile's engine size and volumetric efficiency.
+     *  - Power: about 1.32 hp per g/s of air at stoichiometric petrol; a rough rule of thumb that is
+     *    fine for comparisons but not a dyno figure.
+     *  - Fuel rate: the fuel-rate PID, or airflow ÷ stoich ÷ fuel density.
+     *  - Trip distance/fuel/time are integrated over the time since the previous call (capped at 2 s
+     *    so a stall in polling can't add a big jump).
+     *  - Range: remaining fuel at this trip's average consumption, or 10 L/100 km before 2 km of data.
+     */
     private fun derive() {
         val v = _values.value
         val p = profile()
@@ -477,7 +607,8 @@ class ObdManager(
         val tripL100 = if (tripDistance > 0.1) tripFuel / tripDistance * 100 else null
         tripL100?.let { out[Calculated.TRIP_ECONOMY.key] = it }
         if (tripTime > 5) out[Calculated.TRIP_AVG_SPEED.key] = tripDistance / tripTime * 3600
-        // Range: remaining fuel at this trip's consumption (or a conservative 10 L/100 km before there's data).
+        // Range: remaining fuel at this trip's consumption (or a conservative 10 L/100 km before there's
+        // data).
         v["01.2F"]?.let { level ->
             val l100 = tripL100?.takeIf { tripDistance > 2 } ?: 10.0
             out[Calculated.RANGE.key] = level / 100 * p.tankL / l100 * 100
@@ -500,7 +631,11 @@ class ObdManager(
 
     private var replayJob: Job? = null
 
-    /** Play a recorded drive back through the live pipeline, so dashboards and alerts work on it. */
+    /**
+     * Play a recorded drive back through [publish], so dashboards, graphs and alerts behave exactly as
+     * they did live. Timestamps are scaled by [speed] (2f plays twice as fast). GPS coordinates are
+     * skipped because they aren't gauge values. Any live connection is closed first.
+     */
     fun startReplay(data: SessionData, speed: Float = 1f) {
         disconnect(silent = true)
         stopReplay()
@@ -535,6 +670,8 @@ class ObdManager(
 
     // ------------------------------------------------------------------ on-demand operations
 
+    // On-demand operations below are called from screens (Diagnose, console...) and need an active
+    // connection.
     private fun requireSession(): ObdSession = session ?: throw IllegalStateException("Not connected")
 
     suspend fun readDtcs(): List<Dtc> = requireSession().readDtcs().also { log("Read ${it.size} trouble code(s)") }
@@ -548,6 +685,7 @@ class ObdManager(
     suspend fun scanModules(progress: (Int, Int, Int) -> Unit): List<ObdSession.Module> = requireSession().scanModules(progress)
     suspend fun clearModule(m: ObdSession.Module): Boolean = requireSession().clearModule(m).also { log("Clear module %03X: %s".format(m.requestId, if (it) "ok" else "no confirmation")) }
 
+    /** Send a raw command from the adapter console and return the reply. Both sides are logged. */
     suspend fun console(cmd: String): String {
         val s = requireSession()
         log(cmd, LogLine.Kind.TX)
@@ -556,6 +694,7 @@ class ObdManager(
         return r
     }
 
+    /** Run a custom PID once and describe the result, for the "Test" button in the custom PID editor. */
     suspend fun testCustom(c: CustomPid): String {
         val s = requireSession()
         val data = s.queryCustom(c.request, c.header) ?: return "No response"

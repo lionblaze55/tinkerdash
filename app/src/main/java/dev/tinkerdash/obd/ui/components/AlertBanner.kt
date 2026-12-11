@@ -1,3 +1,8 @@
+/*
+ * The banner that slides in at the top when an alert fires (e.g. "Coolant temperature high, 232
+ * °F") and hides itself after a few seconds. Deliberately small: a warning should never cover the
+ * gauges.
+ */
 package dev.tinkerdash.obd.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
