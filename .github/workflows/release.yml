@@ -1,8 +1,14 @@
 name: Release
 
-# Push a tag like v0.2.0 to build the APK and publish it as a GitHub release.
+# Publishes a GitHub release with the APK for the versionName in app/build.gradle.kts.
+# Runs when that file (or this workflow) changes on main, when a v* tag is pushed,
+# or by hand from the Actions tab. A version that already has a release is skipped.
 on:
   push:
+    branches: [main]
+    paths:
+      - app/build.gradle.kts
+      - .github/workflows/release.yml
     tags: ["v*"]
   workflow_dispatch:
 
@@ -14,37 +20,59 @@ jobs:
     runs-on: ubuntu-latest
     env:
       KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Read version
+        id: version
+        run: |
+          v=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          echo "tag=v$v" >> "$GITHUB_OUTPUT"
+          if gh release view "v$v" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "Release v$v already exists; nothing to do."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - uses: actions/setup-java@v4
+        if: steps.version.outputs.exists == 'false'
         with:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
+        if: steps.version.outputs.exists == 'false'
 
       # Optional: a permanent signing key, so new versions install over old ones.
       # Add repository secrets SIGNING_KEYSTORE_BASE64, SIGNING_STORE_PASSWORD,
       # SIGNING_KEY_ALIAS and SIGNING_KEY_PASSWORD. Without them the APK is debug-signed.
       - name: Decode signing key
-        if: ${{ env.KEYSTORE_B64 != '' }}
+        if: steps.version.outputs.exists == 'false' && env.KEYSTORE_B64 != ''
         run: |
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
           echo "TINKERDASH_KEYSTORE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
 
       - name: Test and build
+        if: steps.version.outputs.exists == 'false'
         env:
           TINKERDASH_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           TINKERDASH_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           TINKERDASH_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: |
+          chmod +x gradlew
           ./gradlew :app:testDebugUnitTest :app:assembleRelease
           cp app/build/outputs/apk/release/app-release.apk tinkerdash.apk
 
       - name: Publish release
+        if: steps.version.outputs.exists == 'false'
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: Tinkerdash ${{ steps.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
           files: tinkerdash.apk
-          generate_release_notes: true
+          make_latest: true
           body: |
             **Download:** `tinkerdash.apk` below. Android 7.0 or newer.
             No adapter yet? Open the app and connect to the built-in simulator.

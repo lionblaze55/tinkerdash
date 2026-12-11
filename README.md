@@ -78,7 +78,7 @@ cd tinkerdash
 ./gradlew :app:testDebugUnitTest -Pscreens=true --tests '*ScreenshotTest*'   # renders screens to app/build/screens
 ```
 
-Releases are built by GitHub Actions: push a tag like `v0.2.1` and `.github/workflows/release.yml` tests, builds and publishes `tinkerdash.apk` to a new release. Add the signing secrets described in that workflow so each release installs over the last; without them the APK is debug-signed.
+Releases are built by GitHub Actions: bump `versionName` in `app/build.gradle.kts` and push to `main`, and `.github/workflows/release.yml` tests, builds and publishes `tinkerdash.apk` as a new release (it can also be run from the Actions tab). Add the signing secrets described in that workflow so each release installs over the last; without them the APK is debug-signed.
 
 ## Layout
 
