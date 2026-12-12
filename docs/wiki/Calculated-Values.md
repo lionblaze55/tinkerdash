@@ -60,7 +60,7 @@ Consumption is this trip's average once you've driven 2 km; before that, a conse
 | `trip.economy` | Trip fuel ÷ trip distance, once you've gone 0.1 km |
 | `trip.avgspeed` | Trip distance ÷ trip time |
 
-The trip keeps counting across disconnects and reconnects, and starts from zero each time the app itself starts (for example after you swipe it away or restart the phone). There's no manual reset button yet. Distance is integrated from the car's speed sensor, so it's off by however much your speedometer is.
+The trip keeps counting across disconnects and reconnects. To start it again, tap the reset button (the circular arrow) at the top of any dashboard page that shows a trip figure; the default **Trip** page has one. It also starts from zero when the app itself starts (for example after you swipe it away or restart the phone). Distance is integrated from the car's speed sensor, so it's off by however much your speedometer is.
 
 ## Phone sensors
 

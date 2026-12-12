@@ -4,7 +4,7 @@ The Dashboard tab holds pages of gauges. Swipe or tap the page chips at the top 
 
 - **Drive**: RPM, speed, boost, coolant temperature, instant economy and battery voltage.
 - **Engine**: load, throttle, timing advance, intake temperature, short-term fuel trim graph, airflow and long-term fuel trim.
-- **Trip**: trip distance, time, average economy, average speed, fuel used, fuel flow and a speed graph.
+- **Trip**: trip distance, time, average economy, average speed, fuel used, fuel flow and a speed graph. Pages with trip figures have a reset button (the circular arrow) next to the pencil.
 
 Only the page you're looking at is requested from the car. A page with a handful of gauges updates many times a second on a CAN car; that's why dashboards feel faster than the [Live data](Live-Data.md) list.
 

@@ -255,7 +255,8 @@ class LiveWidget : AppWidgetProvider() {
  * Broadcast (for Tasker, Automate, MacroDroid...): once a second while connected, if enabled,
  * an intent with action [ACTION_LIVE] is broadcast. Extras: "state" ("connected"), "vehicle"
  * (profile name), and one Double extra per live value, keyed by metric key ("01.0C" RPM,
- * "01.0D" speed, "calc.boost"...) in canonical units (km/h, °C, kPa).
+ * "01.0D" speed, "calc.boost"...) in canonical units (km/h, °C, kPa). Each value is also sent
+ * under a variable-friendly name ([variableName]: "pid_01_0C", "calc_boost") for apps like Tasker.
  *
  * HTTP upload: every N seconds while connected, POST application/json to the user's URL:
  *     {"time": 1765465200000, "vehicle": "My car", "vin": "...", "values": {"01.0C": 2450, ...}}
@@ -263,6 +264,14 @@ class LiveWidget : AppWidgetProvider() {
  */
 object Integrations {
     const val ACTION_LIVE = "dev.tinkerdash.obd.LIVE_DATA"
+
+    /**
+     * The key as a variable-friendly name: dots become underscores, and keys that start with a
+     * digit get a "pid_" prefix ("01.0C" -> "pid_01_0C", "calc.boost" -> "calc_boost"). Tasker and
+     * similar apps turn extras into variables, which can't contain dots or start with a digit.
+     */
+    fun variableName(key: String): String =
+        key.replace('.', '_').let { if (it.first().isDigit()) "pid_$it" else it }
 
     fun start(app: TinkerdashApp, scope: CoroutineScope) {
         // Tasker/automation broadcast, once a second
@@ -275,7 +284,10 @@ object Integrations {
                 val i = Intent(ACTION_LIVE)
                 i.putExtra("state", "connected")
                 i.putExtra("vehicle", app.store.activeProfile().name)
-                for ((k, v) in app.obd.values.value) if (!v.isNaN()) i.putExtra(k, v)
+                for ((k, v) in app.obd.values.value) if (!v.isNaN()) {
+                    i.putExtra(k, v)
+                    i.putExtra(variableName(k), v)
+                }
                 app.sendBroadcast(i)
             }
         }

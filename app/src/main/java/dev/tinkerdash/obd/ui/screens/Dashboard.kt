@@ -47,6 +47,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -136,6 +137,7 @@ fun DashboardScreen(app: TinkerdashApp, onDriveMode: () -> Unit) {
     var editing by rememberSaveable { mutableStateOf(false) }
     var editTile by remember { mutableStateOf<Pair<Int, Tile?>?>(null) } // page index, tile (null = new)
     var renamePage by remember { mutableStateOf<Int?>(null) }
+    var confirmTripReset by remember { mutableStateOf(false) }
     val page = pages.getOrNull(pageIdx) ?: pages.firstOrNull()
     if (pageIdx >= pages.size && pages.isNotEmpty()) pageIdx = 0
     // Only poll what's on the visible page; that's what makes the gauges fast.
@@ -161,10 +163,21 @@ fun DashboardScreen(app: TinkerdashApp, onDriveMode: () -> Unit) {
                     }, label = { Text("+ Page") })
                 }
             }
+            // Pages that show trip figures get a reset button (with a confirmation, as it can't be undone).
+            if (!editing && page?.tiles?.any { it.key.startsWith("trip.") } == true) {
+                IconButton(onClick = { confirmTripReset = true }) { Icon(Icons.Filled.Refresh, "Reset trip") }
+            }
             IconButton(onClick = { editing = !editing }) {
                 Icon(if (editing) Icons.Filled.Check else Icons.Filled.Edit, if (editing) "Done" else "Edit layout")
             }
         }
+        if (confirmTripReset) AlertDialog(
+            onDismissRequest = { confirmTripReset = false },
+            title = { Text("Reset trip?") },
+            text = { Text("Trip distance, fuel used, time, average economy and average speed start again from zero.") },
+            confirmButton = { TextButton(onClick = { app.obd.resetTrip(); confirmTripReset = false }) { Text("Reset") } },
+            dismissButton = { TextButton(onClick = { confirmTripReset = false }) { Text("Cancel") } },
+        )
         if (page == null) return@Column
         LazyVerticalGrid(
             columns = GridCells.Fixed(cols),

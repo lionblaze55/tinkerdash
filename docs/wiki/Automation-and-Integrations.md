@@ -32,19 +32,21 @@ Turn on **Broadcast live values**. Once a second while connected, Tinkerdash sen
   - `state`: `"connected"`
   - `vehicle`: the active vehicle profile's name
   - one `double` extra per live value, named by its [value key](Sensor-Reference.md): `01.0C` (RPM), `01.0D` (speed), `01.05` (coolant), `calc.boost`, `adapter.voltage` and so on
+  - the same values again under variable-friendly names: dots become underscores, and keys starting with a digit get a `pid_` prefix. So `01.0C` is also `pid_01_0C`, `calc.boost` is also `calc_boost` and `adapter.voltage` is also `adapter_voltage`. Use these in Tasker and other apps whose variable names can't contain dots.
 
 Values are in metric units (km/h, °C, kPa, L/100 km) whatever your display settings, so automations don't break if you change units. Only values currently being read are included; see [Alerts](Alerts.md#when-alerts-fire) for what's read when.
 
 ### Example: warn when the battery is low
 
-In **Automate**, the *Broadcast receive* block gives you the extras as a dictionary, so keys with dots work directly:
+In **Tasker**:
 
-1. **Broadcast receive** block. Action: `dev.tinkerdash.obd.LIVE_DATA`. Store the extras in a variable, say `extras`.
-2. **Expression true?** block: `extras["adapter.voltage"] < 12.0`.
-3. On *yes*, a **Speak text** block saying "Battery low".
-4. Loop back to the first block.
+1. New profile › **Event** › **System** › **Intent Received**. Action: `dev.tinkerdash.obd.LIVE_DATA`.
+2. New task. Add **Task › If** with the condition `%adapter_voltage < 12.0`. Tasker makes each extra a local variable in lower case, so RPM is `%pid_01_0c` and boost is `%calc_boost`.
+3. Inside the If, add **Alert › Say** with text like "Battery low".
 
-**Tasker** also receives the broadcast (Event › System › Intent Received, with the same action). Tasker turns extras into local variables, but its variable names can't contain dots, so check how your version exposes keys like `adapter.voltage` before relying on them.
+Tinkerdash sends a broadcast every second, so add a **Task › Wait** of a minute or so after Say if you don't want to hear it repeatedly.
+
+In **Automate**, the *Broadcast receive* block gives you the extras as a dictionary, so either name works: `extras["adapter.voltage"] < 12.0`.
 
 ## Live upload
 

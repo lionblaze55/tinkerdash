@@ -193,7 +193,10 @@ class ObdManager(
     /** Zero the trip computer (distance, fuel used, time). Trip figures otherwise survive reconnects. */
     fun resetTrip() {
         tripDistance = 0.0; tripFuel = 0.0; tripTime = 0.0
+        // Averages are derived from the totals, so clear them too rather than leave stale values on screen.
+        _values.value = _values.value - setOf(Calculated.TRIP_ECONOMY.key, Calculated.TRIP_AVG_SPEED.key)
         publish(mapOf(Calculated.TRIP_DISTANCE.key to 0.0, Calculated.TRIP_FUEL.key to 0.0, Calculated.TRIP_TIME.key to 0.0))
+        log("Trip reset")
     }
 
     /** Values from the phone itself (GPS, accelerometer). Recorded like everything else. */

@@ -4,7 +4,11 @@ All notable changes to Tinkerdash. The format follows [Keep a Changelog](https:/
 
 ## Unreleased
 
+## [0.2.2] - 2026-12-11
+
 ### Added
+- A trip reset button (the circular arrow) on dashboard pages that show trip figures, with a confirmation.
+- The Tasker broadcast also sends every value under a variable-friendly name (`pid_01_0C`, `calc_boost`, `adapter_voltage`), since Tasker variable names can't contain dots.
 - A wiki with a page for every feature, a sensor reference generated from the code, and developer guides (architecture, code recipes, protocol notes, releasing).
 - Contributor tooling: issue and pull request templates, Dependabot, `.editorconfig`, a changelog, and a docs check in CI.
 - In-depth code comments across the OBD core, the simulator and the screens.
@@ -19,6 +23,9 @@ All notable changes to Tinkerdash. The format follows [Keep a Changelog](https:/
 ### Fixed
 - Bluetooth LE writes on Android 13+ compared the result with the wrong constant (harmless today because both are 0, but fragile).
 - Removed a literal byte-order-mark character from the Torque CSV importer's source.
+
+### Known issues
+- Still signed with a temporary key: uninstall the previous version before installing this one.
 
 ## [0.2.1] - 2026-12-11
 
@@ -46,5 +53,6 @@ First public release.
 - Auto-start with the car's Bluetooth, home-screen widget, Tasker broadcast and HTTP upload.
 - A built-in simulator for a CAN car, a K-line car and a J1939 truck.
 
+[0.2.2]: https://github.com/lionblaze55/tinkerdash/releases/tag/v0.2.2
 [0.2.1]: https://github.com/lionblaze55/tinkerdash/releases/tag/v0.2.1
 [0.2.0]: https://github.com/lionblaze55/tinkerdash/releases/tag/v0.2.0

@@ -178,4 +178,12 @@ class FeaturesTest {
         assertEquals(1000.0, j["01.0C"]!!, 1e-9)
         assertNotNull(J1939.describe("SPN 110 FMI 0"))
     }
+
+    @Test
+    fun `broadcast extras have variable-friendly names`() {
+        assertEquals("pid_01_0C", Integrations.variableName("01.0C"))
+        assertEquals("calc_boost", Integrations.variableName("calc.boost"))
+        assertEquals("adapter_voltage", Integrations.variableName("adapter.voltage"))
+        assertEquals("can_1D0_WHEEL_SPEED_FL", Integrations.variableName("can.1D0.WHEEL_SPEED_FL"))
+    }
 }
